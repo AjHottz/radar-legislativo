@@ -14,7 +14,7 @@ A consultoria **Bússola Pública** entrega inteligência legislativa semanal pa
 4. Alertas críticos dependentes de memória humana.
 5. Falta de visibilidade quantitativa sobre volume legislativo e gastos parlamentares.
 
-O **Radar Legislativo** resolve esses 5 pontos com ingestão resiliente em Python, armazenamento em Data Warehouse dimensional na nuvem (Supabase PostgreSQL 17 + `pgvector`), classificação temática por embeddings com resumo executivo via IA (Gemini Free Tier / OpenAI) e orquestração automatizada no n8n com entregas no Telegram.
+O **Radar Legislativo** resolve esses 5 pontos com ingestão resiliente em Python, armazenamento em Data Warehouse dimensional na nuvem (Supabase PostgreSQL 17 + `pgvector`), classificação temática por embeddings com resumo executivo via IA (OpenAI `text-embedding-3-small` + `gpt-4o-mini`, com suporte alternativo a Gemini Free Tier) e orquestração automatizada no n8n com entregas no Telegram e por e-mail HTML executivo (Brevo).
 
 ---
 
@@ -47,8 +47,8 @@ API Camara v2 (/partidos, /deputados, /proposicoes, /votacoes, /despesas)
    |
    v
 [Orquestracao n8n - n8n/radar_legislativo_workflow.json + src/webhook_runner.py]
-   - Cron diario 06h00 BRT -> Runner HTTP 8085 -> Alerta critico imediato (Telegram HTML)
-   - Cron semanal Seg 08h00 BRT -> Digest Top 5 da semana (Telegram HTML)
+   - Cron diario 06h00 BRT -> Runner HTTP 8085 -> Alerta critico (Telegram HTML) + Relatorio executivo HTML por e-mail (Brevo)
+   - Cron semanal Seg 08h00 BRT -> Digest Top 5 da semana (Telegram HTML) + Boletim semanal HTML por e-mail (Brevo)
 ```
 
 Diagramas Mermaid adicionais em [docs/arquitetura.md](./docs/arquitetura.md).
@@ -87,8 +87,8 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
    - Separa dimensões cadastrais (`dim_partidos`, `dim_deputados`) das tabelas transacionais (`fato_proposicoes`, `fato_votacoes`, `fato_despesas`), viabilizando tanto agregações analíticas via SQL/BI quanto busca semântica via `VECTOR(1536)` no mesmo banco gerenciado.
 2. **Por que classificar os 10 temas via embeddings + similaridade de cosseno antes do LLM:**
    - Classificar via prompt livre de LLM para cada item seria mais lento, mais caro e sujeito a variação de rótulos. Vetorizando os 10 temas oficiais uma única vez em cache local ([data/cache/temas_embeddings.json](./data/cache/temas_embeddings.json)), a classificação é determinística, padronizada e tem custo quase zero por lote.
-3. **Por que adotar Gemini API Free Tier com suporte dual-provider para OpenAI (`src/ai_enrichment.py`):**
-   - Mantivemos compatibilidade com OpenAI (`text-embedding-3-small` + `gpt-4o-mini`) e implementamos o provedor Gemini (`gemini-embedding-001` reduzido e normalizado L2 para 1.536 dimensões + `gemini-3.5-flash-lite` com fallback e retry para `HTTP 429`), permitindo processar `368` proposições e `80` resumos executivos a **US$ 0.00**.
+3. **Por que adotar OpenAI como provedor principal com suporte alternativo a Gemini Free Tier (`src/ai_enrichment.py`):**
+   - O pipeline usa `text-embedding-3-small` (embeddings 1.536d, US$ 0.02/1M tokens) e `gpt-4o-mini` (resumo executivo, US$ 0.15/1M in) como padrão (`AI_PROVIDER=openai`). O suporte a Gemini Free Tier (`gemini-embedding-001` + `gemini-3.5-flash-lite` com retry HTTP 429) permanece disponível como alternativa de custo zero via `AI_PROVIDER=gemini`. O provedor é selecionável por variável de ambiente ou pelo parâmetro `ai_provider` enviado pelo n8n ao `webhook_runner.py`.
 4. **Por que `fato_votacoes.id_proposicao` não tem `FOREIGN KEY` rígida para `fato_proposicoes`:**
    - Na exploração prévia (`src/explore.py` e `notebooks/01_exploracao_api.ipynb`), descobrimos que votações atuais frequentemente referenciam proposições protocoladas em anos anteriores fora da janela de 30 dias. A coluna permanece indexada para `JOIN`, evitando falhas de integridade na carga incremental.
 5. **Por que preservar proposições com `ano = 0` e colocar despesas negativas em quarentena explícita:**
@@ -136,7 +136,8 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 ### Pré-requisitos
 - Python 3.11+ e Node.js 18+ (para `npx n8n`)
 - Projeto PostgreSQL no Supabase (com extensão `pgvector`)
-- Chave da Google Gemini API (`GEMINI_API_KEY`) ou OpenAI (`OPENAI_API_KEY`)
+- Chave da OpenAI API (`OPENAI_API_KEY`) - provedor principal - ou Google Gemini API (`GEMINI_API_KEY`) como alternativa Free Tier
+- Conta Brevo (SendinBlue) com domínio remetente verificado para envio de e-mail HTML
 
 ### Instalação e Configuração
 ```powershell
@@ -144,7 +145,7 @@ python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
-# Preencha DATABASE_URL, AI_PROVIDER=gemini e GEMINI_API_KEY (ou OPENAI_API_KEY) no arquivo .env
+# Preencha DATABASE_URL, AI_PROVIDER=openai e OPENAI_API_KEY (ou AI_PROVIDER=gemini + GEMINI_API_KEY) no arquivo .env
 python src\check_env.py
 ```
 
@@ -227,6 +228,7 @@ LIMIT 15;
 
 ## 9. Automação n8n e Pitch Executivo
 
-- Workflow publicado e exportado (sanitizado) em [n8n/radar_legislativo_workflow.json](./n8n/radar_legislativo_workflow.json) com guia completo em [n8n/README.md](./n8n/README.md).
-- Runner HTTP local (stdlib) para acionamento pelo n8n: `python -m src.webhook_runner` (`GET /health`, `POST /run-pipeline`).
+- Workflow publicado e exportado (sanitizado) em [n8n/radar_legislativo_workflow.json](./n8n/radar_legislativo_workflow.json) com guia completo em [n8n/README.md](./n8n/README.md). O workflow conta com `16` nós: triggers de agenda (diário 06h e semanal segunda 08h), runner HTTP 8085, consultas Postgres, alertas Telegram e dois relatórios HTML gerados por Code nodes e enviados via Brevo (SendinBlue).
+- Runner HTTP local (stdlib) para acionamento pelo n8n: `python -m src.webhook_runner` (`GET /health`, `POST /run-pipeline`). Aceita parâmetros `step`, `days`, `limit`, `skip_ai` e `ai_provider` no body JSON.
+- **E-mail HTML executivo:** relatório diário com KPIs do Data Warehouse (proposições, classificações IA, votações, cota CEAP), Termômetro Temático (10 temas por embeddings), cards de proposições prioritárias com resumo executivo e Radar de Votações, enviado pelo Brevo a partir do nó `Gerar HTML relatorio diario` + `Enviar relatorio diario Brevo`.
 - Apresentação executiva (6 slides): roteiro em [docs/pitch_bussola_publica.md](./docs/pitch_bussola_publica.md) e deck final em [docs/pitch_bussola_publica.pdf](./docs/pitch_bussola_publica.pdf).
