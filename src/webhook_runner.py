@@ -55,6 +55,7 @@ class PipelineWebhookHandler(BaseHTTPRequestHandler):
         limit = int(body.get("limit", 20))
         skip_ai = bool(body.get("skip_ai", False))
         run_date = body.get("run_date")
+        ai_provider = str(body.get("ai_provider", "")).strip().lower()
 
         cmd = [
             sys.executable
@@ -72,12 +73,17 @@ class PipelineWebhookHandler(BaseHTTPRequestHandler):
         if skip_ai:
             cmd.append("--skip-ai")
 
+        env = {**os.environ}
+        if ai_provider in ("gemini", "openai"):
+            env["AI_PROVIDER"] = ai_provider
+
         proc = subprocess.run(
             cmd
             , cwd=str(PROJECT_ROOT)
             , capture_output=True
             , text=True
             , timeout=600
+            , env=env
         )
         status = 200 if proc.returncode == 0 else 500
         self._send_json(
