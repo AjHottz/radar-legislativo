@@ -21,8 +21,12 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 - Onda 6 (concluída): Gerado diagrama visual `docs/arquitetura.png`, atualizado `README.md` com métricas finais do Supabase (`21` partidos, `513` deputados, `7.430` proposições, `2.004` votações, `1.768` despesas válidas, `368` classificações IA e `80` resumos a `US$ 0.00`), prints do n8n/Telegram e guia de consultas SQL de leitura; exportado deck executivo de 6 slides em `docs/pitch_bussola_publica.pdf`; auditoria Git aprovada sem vazamento de segredos ou arquivos brutos.
 
+- Onda 5 v2 (email HTML): Workflow n8n atualizado (`n8n/radar_legislativo_workflow.json`) para `15` nós: adicionados nós `IF` de guarda para resultados vazios (fluxo diário e semanal), nós `Code` gerando HTML executivo responsivo e nós `Send Email` (SMTP) enviando alerta diário e digest semanal por e-mail HTML além do Telegram. Chave `OPENAI_API_KEY` cadastrada no `.env` local (provedor `openai` pronto; ativação pendente de créditos na conta OpenAI).
+
 ### Planned
-- Entrega final: Merge/push para `main` em `AjHottz/radar-legislativo` e submissão na plataforma Xperiun antes de 15/12/2026.
+- Adicionar créditos na conta OpenAI e reexecutar `python -m src.ai_enrichment --limit 10` com `AI_PROVIDER=openai` para validar pipeline com embeddings `text-embedding-3-small`.
+- Configurar credencial `SMTP account` no n8n local e testar envio de e-mail HTML.
+- Entrega final: Submissão na plataforma Xperiun antes de 15/12/2026.
 
 ## [0.1.0] - 2026-11-26
 

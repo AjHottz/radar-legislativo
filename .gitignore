@@ -16,6 +16,7 @@ __pycache__/
 # Dados brutos e midia pesada
 data/raw/
 data/cache/quarantine_*.json
+data/cache/temas_embeddings*.json
 *.m4a
 *.mp4
 *.mp3
