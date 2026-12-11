@@ -23,6 +23,10 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 
 - Onda 5 v2 (email HTML): Workflow n8n atualizado (`n8n/radar_legislativo_workflow.json`) para `15` nós: adicionados nós `IF` de guarda para resultados vazios (fluxo diário e semanal), nós `Code` gerando HTML executivo responsivo e nós `Send Email` (SMTP) enviando alerta diário e digest semanal por e-mail HTML além do Telegram. Chave `OPENAI_API_KEY` cadastrada no `.env` local (provedor `openai` pronto; ativação pendente de créditos na conta OpenAI).
 
+- Workflow n8n ativado via REST API (`POST /api/v1/workflows/Pbtgkim2DNO5Hgc0/activate`), status `active: true` confirmado em 2026-12-11. API Key gerada em `Settings > API` do painel local.
+- MCP `n8n-local` registrado no Claude Code (escopo global `user`) via `claude mcp add n8n-local n8n-mcp -s user -e N8N_API_KEY -e N8N_API_URL=http://localhost:5678/api/v1`. Pacote correto: `n8n-mcp@2.106.0` (czlonkowski). Status `Connected` confirmado em 2026-12-10.
+- Provedor de IA migrado de Gemini para OpenAI (`AI_PROVIDER=openai`, modelos `text-embedding-3-small` + `gpt-4o-mini`): `webhook_runner.py` atualizado para aceitar `ai_provider` via body e passá-lo como variável de ambiente ao subprocess; nó n8n `Executar pipeline Python (8085)` atualizado para `skip_ai: false, ai_provider: "openai"`; `.env.example` atualizado com OpenAI como provedor padrão. E-mail HTML diário validado (layout completo com KPIs, Termômetro Temático, cards de proposições, votações e despesas CEAP) em 2026-12-11.
+
 ### Planned
 - Adicionar créditos na conta OpenAI e reexecutar `python -m src.ai_enrichment --limit 10` com `AI_PROVIDER=openai` para validar pipeline com embeddings `text-embedding-3-small`.
 - Configurar credencial `SMTP account` no n8n local e testar envio de e-mail HTML.

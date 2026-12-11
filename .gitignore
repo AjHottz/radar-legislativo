@@ -26,6 +26,10 @@ data/cache/temas_embeddings*.json
 .vscode/
 .idea/
 
+# Scripts locais com credenciais (nunca versionar)
+n8n/setup_mcp.bat
+n8n/*.bat
+
 # Logs e sistema
 *.log
 .DS_Store

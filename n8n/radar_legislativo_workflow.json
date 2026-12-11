@@ -1,112 +1,99 @@
 {
-  "name": "Monitorar Radar Legislativo e notificar Telegram + Email",
-  "description": "Executa o pipeline diario (ETL + OpenAI) do Radar Legislativo via runner Python local, consulta proposicoes criticas no Supabase e envia alertas e resumo semanal no Telegram e por e-mail HTML.",
-  "active": false,
+  "name": "Monitorar Radar Legislativo (Telegram e Relatorio HTML)",
   "nodes": [
     {
-      "id": "0c067893-fccd-471d-ba7a-115ac2b8ba80",
       "name": "Agendar pipeline diario 06h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
-      "position": [240, 220],
+      "position": [
+        208,
+        256
+      ],
       "parameters": {
         "rule": {
           "interval": [
             {
-              "field": "days",
-              "daysInterval": 1,
-              "triggerAtHour": 6,
-              "triggerAtMinute": 0
+              "triggerAtHour": 6
             }
           ]
         }
       }
     },
     {
-      "id": "9296e2e6-9d98-4daf-9b8e-67056c2809f7",
       "name": "Executar pipeline Python (8085)",
+      "disabled": true,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
-      "position": [520, 220],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        480,
+        256
+      ],
       "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8085/run-pipeline",
-        "authentication": "none",
         "sendBody": true,
-        "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "{\"step\": \"all\", \"days\": 2, \"limit\": 20}",
-        "options": { "timeout": 300000 }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000
+        "jsonBody": "{\"step\": \"all\", \"days\": 2, \"limit\": 20, \"skip_ai\": false, \"ai_provider\": \"openai\"}",
+        "options": {
+          "timeout": 300000
+        }
+      }
     },
     {
-      "id": "d62794b0-19ab-4a86-bb82-d2a76c940c34",
       "name": "Consultar proposicoes criticas 24h",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
-      "position": [800, 220],
-      "parameters": {
-        "resource": "database",
-        "operation": "executeQuery",
-        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , data_apresentacao\n  , uri\nFROM public.fato_proposicoes\nWHERE tema_ia IN (\n    'Tecnologia, Dados e Inteligência Artificial'\n    , 'Sistema Tributário e Fiscal'\n    , 'Economia, Mercado Financeiro e Regulação'\n  )\n  AND resumo_executivo IS NOT NULL\n  AND processado_ia_em >= NOW() - INTERVAL '24 hours'\nORDER BY similaridade_tema DESC\nLIMIT 10;"
-      },
       "executeOnce": true,
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "position": [
+        816,
+        144
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , data_apresentacao\n  , uri\nFROM public.fato_proposicoes\nWHERE tema_ia IN (\n    'Tecnologia, Dados e Intelig�ncia Artificial'\n    , 'Sistema Tribut�rio e Fiscal'\n    , 'Economia, Mercado Financeiro e Regula��o'\n  )\n  AND resumo_executivo IS NOT NULL\n  AND processado_ia_em >= NOW() - INTERVAL '24 hours'\nORDER BY similaridade_tema DESC\nLIMIT 10;",
+        "options": {}
+      },
       "credentials": {
         "postgres": {
-          "id": "CONFIGURE_POSTGRES_CREDENTIAL",
+          "id": "Br8BcjRk8bEwtthU",
           "name": "Postgres account"
         }
       }
     },
     {
-      "id": "if-daily-has-results",
-      "name": "Tem alertas criticos?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [1080, 220],
-      "parameters": {
-        "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-          "conditions": [
-            {
-              "id": "cond-daily",
-              "leftValue": "={{ $items().length }}",
-              "rightValue": 0,
-              "operator": { "type": "number", "operation": "gt" }
-            }
-          ],
-          "combinator": "and"
-        }
-      }
-    },
-    {
-      "id": "9dc1025e-aa80-4997-8774-ba5942a4edfb",
       "name": "Agregar alertas criticos",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
-      "position": [1360, 160],
+      "position": [
+        1104,
+        144
+      ],
       "parameters": {
         "aggregate": "aggregateAllItemData",
         "destinationFieldName": "proposicoes",
-        "include": "allFields"
+        "options": {}
       }
     },
     {
-      "id": "43423c9a-ae7b-408c-9c83-dce811f533de",
       "name": "Enviar alerta diario Telegram",
+      "webhookId": "4982f830-53c6-4eb4-a840-b3d322ac7431",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [1640, 80],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1376,
+        144
+      ],
       "parameters": {
-        "resource": "message",
-        "operation": "sendMessage",
-        "chatId": "SEU_TELEGRAM_CHAT_ID",
+        "chatId": "6496560055",
         "text": "=<b>Radar Legislativo: Alerta Diario (Temas Criticos)</b>\n<i>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm') }}</i>\n\n{{ $('Agregar alertas criticos').item.json.proposicoes.map((p, idx) => (idx + 1) + '. <b>' + p.sigla_tipo + ' ' + p.numero + '/' + p.ano + '</b> [' + p.tema_ia + ']\\nSimilaridade: ' + Number(p.similaridade_tema || 0).toFixed(3) + '\\nResumo: ' + String(p.resumo_executivo || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 220) + '...' + (p.uri ? '\\n<a href=\"' + p.uri + '\">Ver proposicao</a>' : '')).join('\\n\\n') }}",
         "additionalFields": {
           "appendAttribution": false,
@@ -114,131 +101,86 @@
           "parse_mode": "HTML"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
       "credentials": {
         "telegramApi": {
-          "id": "CONFIGURE_TELEGRAM_CREDENTIAL",
+          "id": "U4WUbV44bKpW2Zo7",
           "name": "Telegram account"
         }
       }
     },
     {
-      "id": "code-daily-html",
-      "name": "Montar HTML alerta diario",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [1640, 240],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const proposicoes = $('Agregar alertas criticos').item.json.proposicoes || [];\nconst dataHora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n\nconst linhas = proposicoes.map((p, idx) => {\n  const resumo = (p.resumo_executivo || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const sim = Number(p.similaridade_tema || 0).toFixed(3);\n  const link = p.uri ? `<a href=\"${p.uri}\" style=\"color:#1a73e8\">Ver proposi&ccedil;&atilde;o</a>` : '';\n  return `\n    <tr style=\"border-bottom:1px solid #e0e0e0\">\n      <td style=\"padding:12px 8px;font-weight:700;white-space:nowrap\">${p.sigla_tipo} ${p.numero}/${p.ano}</td>\n      <td style=\"padding:12px 8px\"><span style=\"background:#e8f0fe;color:#1a73e8;border-radius:4px;padding:2px 8px;font-size:12px\">${p.tema_ia}</span></td>\n      <td style=\"padding:12px 8px;color:#555;font-size:13px\">${resumo}</td>\n      <td style=\"padding:12px 8px;text-align:center;font-size:12px\">${sim}<br>${link}</td>\n    </tr>`;\n}).join('');\n\nconst html = `<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head><meta charset=\"UTF-8\"><title>Radar Legislativo - Alerta Diario</title></head>\n<body style=\"font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px\">\n<div style=\"max-width:800px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)\">\n  <div style=\"background:#1a237e;color:#fff;padding:24px 32px\">\n    <h1 style=\"margin:0;font-size:22px\">Radar Legislativo</h1>\n    <p style=\"margin:4px 0 0;opacity:.85;font-size:14px\">Alerta Diario - Temas Criticos &bull; ${dataHora}</p>\n  </div>\n  <div style=\"padding:24px 32px\">\n    <p style=\"color:#555;margin-top:0\">Foram identificadas <strong>${proposicoes.length}</strong> proposi&ccedil;&otilde;es classificadas em temas criticos nas &uacute;ltimas 24 horas:</p>\n    <table width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">\n      <thead>\n        <tr style=\"background:#f1f3f4\">\n          <th style=\"padding:10px 8px;text-align:left\">Proposi&ccedil;&atilde;o</th>\n          <th style=\"padding:10px 8px;text-align:left\">Tema IA</th>\n          <th style=\"padding:10px 8px;text-align:left\">Resumo Executivo</th>\n          <th style=\"padding:10px 8px;text-align:center\">Sim. / Link</th>\n        </tr>\n      </thead>\n      <tbody>${linhas}</tbody>\n    </table>\n  </div>\n  <div style=\"background:#f1f3f4;padding:16px 32px;font-size:12px;color:#888\">\n    Radar Legislativo &bull; B&uacute;ssola P&uacute;blica &bull; Gerado automaticamente pelo pipeline ETL + OpenAI\n  </div>\n</div>\n</body></html>`;\n\nreturn [{ json: { subject: `Radar Legislativo: ${proposicoes.length} Alertas Criticos - ${new Date().toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'})}`, html } }];"
-      }
-    },
-    {
-      "id": "email-daily",
-      "name": "Enviar alerta diario Email",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
-      "position": [1920, 240],
-      "parameters": {
-        "fromEmail": "radar@bussola-publica.com.br",
-        "toEmail": "SEU_EMAIL_DESTINO",
-        "subject": "={{ $json.subject }}",
-        "emailFormat": "html",
-        "html": "={{ $json.html }}"
-      },
-      "credentials": {
-        "smtp": {
-          "id": "CONFIGURE_SMTP_CREDENTIAL",
-          "name": "SMTP account"
-        }
-      }
-    },
-    {
-      "id": "94f3c78f-7d01-431f-a3c6-b75c99b7205f",
       "name": "Agendar resumo semanal Seg 08h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
-      "position": [240, 580],
+      "position": [
+        208,
+        816
+      ],
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "weeks",
-              "weeksInterval": 1,
-              "triggerAtDay": [1],
-              "triggerAtHour": 8,
-              "triggerAtMinute": 0
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
             }
           ]
         }
       }
     },
     {
-      "id": "f6ac9ee2-0336-4a93-ac9d-2c9bfe1e2497",
       "name": "Consultar Top 5 semanal (7d)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
-      "position": [520, 580],
-      "parameters": {
-        "resource": "database",
-        "operation": "executeQuery",
-        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , data_apresentacao\n  , uri\nFROM public.fato_proposicoes\nWHERE tema_ia IS NOT NULL\n  AND resumo_executivo IS NOT NULL\n  AND data_apresentacao >= NOW() - INTERVAL '7 days'\nORDER BY similaridade_tema DESC NULLS LAST\nLIMIT 5;"
-      },
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "position": [
+        528,
+        704
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , data_apresentacao\n  , uri\nFROM public.fato_proposicoes\nWHERE tema_ia IS NOT NULL\n  AND resumo_executivo IS NOT NULL\n  AND data_apresentacao >= NOW() - INTERVAL '7 days'\nORDER BY similaridade_tema DESC NULLS LAST\nLIMIT 5;",
+        "options": {}
+      },
       "credentials": {
         "postgres": {
-          "id": "CONFIGURE_POSTGRES_CREDENTIAL",
+          "id": "Br8BcjRk8bEwtthU",
           "name": "Postgres account"
         }
       }
     },
     {
-      "id": "if-weekly-has-results",
-      "name": "Tem proposicoes esta semana?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [800, 580],
-      "parameters": {
-        "conditions": {
-          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
-          "conditions": [
-            {
-              "id": "cond-weekly",
-              "leftValue": "={{ $items().length }}",
-              "rightValue": 0,
-              "operator": { "type": "number", "operation": "gt" }
-            }
-          ],
-          "combinator": "and"
-        }
-      }
-    },
-    {
-      "id": "8b80eb04-e478-4daf-ac5a-65a018ff2aab",
       "name": "Agregar Top 5 semanal",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
-      "position": [1080, 520],
+      "position": [
+        816,
+        704
+      ],
       "parameters": {
         "aggregate": "aggregateAllItemData",
         "destinationFieldName": "top5",
-        "include": "allFields"
+        "options": {}
       }
     },
     {
-      "id": "4f81f3a4-7061-4bf6-bf8d-8aeb1cf85fef",
       "name": "Enviar resumo semanal Telegram",
+      "webhookId": "23d7b19a-c86b-4d89-a439-7bddea0ba9dc",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [1360, 440],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1104,
+        704
+      ],
       "parameters": {
-        "resource": "message",
-        "operation": "sendMessage",
-        "chatId": "SEU_TELEGRAM_CHAT_ID",
+        "chatId": "6496560055",
         "text": "=<b>Radar Legislativo: Resumo Semanal Top 5</b>\n<i>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}</i>\n\n{{ $('Agregar Top 5 semanal').item.json.top5.map((p, idx) => (idx + 1) + '. <b>' + p.sigla_tipo + ' ' + p.numero + '/' + p.ano + '</b> [' + p.tema_ia + ']\\nSimilaridade: ' + Number(p.similaridade_tema || 0).toFixed(3) + '\\nResumo: ' + String(p.resumo_executivo || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 220) + '...' + (p.uri ? '\\n<a href=\"' + p.uri + '\">Ver proposicao</a>' : '')).join('\\n\\n') }}",
         "additionalFields": {
           "appendAttribution": false,
@@ -246,114 +188,310 @@
           "parse_mode": "HTML"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
       "credentials": {
         "telegramApi": {
-          "id": "CONFIGURE_TELEGRAM_CREDENTIAL",
+          "id": "U4WUbV44bKpW2Zo7",
           "name": "Telegram account"
         }
       }
     },
     {
-      "id": "code-weekly-html",
-      "name": "Montar HTML digest semanal",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [1360, 620],
+      "name": "Sticky Note 1a8cad75",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        208,
+        -32
+      ],
       "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const top5 = $('Agregar Top 5 semanal').item.json.top5 || [];\nconst semana = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day:'2-digit', month:'2-digit', year:'numeric' });\n\nconst linhas = top5.map((p, idx) => {\n  const resumo = (p.resumo_executivo || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const sim = Number(p.similaridade_tema || 0).toFixed(3);\n  const dataApres = p.data_apresentacao ? new Date(p.data_apresentacao).toLocaleDateString('pt-BR') : '-';\n  const link = p.uri ? `<a href=\"${p.uri}\" style=\"color:#1a73e8\">Ver proposi&ccedil;&atilde;o</a>` : '';\n  const badge = idx === 0 ? ' style=\"background:#1a237e;color:#fff\"' : ' style=\"background:#e8f0fe;color:#1a73e8\"';\n  return `\n    <tr style=\"border-bottom:1px solid #e0e0e0\">\n      <td style=\"padding:12px 8px;text-align:center;font-size:20px;font-weight:700;color:#1a237e\">${idx + 1}</td>\n      <td style=\"padding:12px 8px;font-weight:700;white-space:nowrap\">${p.sigla_tipo} ${p.numero}/${p.ano}<br><small style=\"color:#888;font-weight:400\">${dataApres}</small></td>\n      <td style=\"padding:12px 8px\"><span${badge};border-radius:4px;padding:2px 8px;font-size:12px\">${p.tema_ia}</span></td>\n      <td style=\"padding:12px 8px;color:#555;font-size:13px\">${resumo}</td>\n      <td style=\"padding:12px 8px;text-align:center;font-size:12px\">${sim}<br>${link}</td>\n    </tr>`;\n}).join('');\n\nconst html = `<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head><meta charset=\"UTF-8\"><title>Radar Legislativo - Digest Semanal</title></head>\n<body style=\"font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px\">\n<div style=\"max-width:860px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)\">\n  <div style=\"background:#1a237e;color:#fff;padding:28px 36px\">\n    <h1 style=\"margin:0;font-size:24px\">Radar Legislativo</h1>\n    <p style=\"margin:6px 0 0;opacity:.85;font-size:15px\">Digest Semanal &bull; Top 5 Proposi&ccedil;&otilde;es &bull; Semana de ${semana}</p>\n  </div>\n  <div style=\"padding:28px 36px\">\n    <p style=\"color:#555;margin-top:0\">As <strong>${top5.length}</strong> proposi&ccedil;&otilde;es de maior relev&acirc;ncia legislativa desta semana, classificadas pelo pipeline de Intelig&ecirc;ncia Artificial do Radar Legislativo:</p>\n    <table width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">\n      <thead>\n        <tr style=\"background:#1a237e;color:#fff\">\n          <th style=\"padding:10px 8px\">#</th>\n          <th style=\"padding:10px 8px;text-align:left\">Proposi&ccedil;&atilde;o</th>\n          <th style=\"padding:10px 8px;text-align:left\">Tema IA</th>\n          <th style=\"padding:10px 8px;text-align:left\">Resumo Executivo</th>\n          <th style=\"padding:10px 8px;text-align:center\">Sim. / Link</th>\n        </tr>\n      </thead>\n      <tbody>${linhas}</tbody>\n    </table>\n  </div>\n  <div style=\"background:#1a237e;padding:18px 36px;font-size:12px;color:rgba(255,255,255,.7);display:flex;justify-content:space-between\">\n    <span>Radar Legislativo &bull; B&uacute;ssola P&uacute;blica</span>\n    <span>Pipeline ETL + OpenAI &bull; API Dados Abertos C&acirc;mara dos Deputados</span>\n  </div>\n</div>\n</body></html>`;\n\nreturn [{ json: { subject: `Radar Legislativo: Digest Semanal Top 5 - ${semana}`, html } }];"
+        "content": "## Radar Legislativo (Bussola Publica)\n- **06h00 Diario:** Dispara `POST http://127.0.0.1:8085/run-pipeline` (ETL + Gemini) e envia alerta no Telegram se houver temas criticos nas ultimas 24h.\n- **Segunda 08h00:** Consulta Top 5 proposicoes dos ultimos 7 dias no Supabase e envia digest semanal.",
+        "height": 140,
+        "width": 620,
+        "color": 4
       }
     },
     {
-      "id": "email-weekly",
-      "name": "Enviar digest semanal Email",
-      "type": "n8n-nodes-base.emailSend",
-      "typeVersion": 2.1,
-      "position": [1640, 620],
+      "name": "Consultar dados relatorio diario",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        816,
+        400
+      ],
       "parameters": {
-        "fromEmail": "radar@bussola-publica.com.br",
-        "toEmail": "SEU_EMAIL_DESTINO",
-        "subject": "={{ $json.subject }}",
-        "emailFormat": "html",
-        "html": "={{ $json.html }}"
+        "operation": "executeQuery",
+        "query": "WITH kpis AS (\n  SELECT (SELECT COUNT(1) FROM public.fato_proposicoes) AS total_proposicoes\n    , (SELECT COUNT(1) FROM public.fato_proposicoes WHERE tema_ia IS NOT NULL) AS total_classificadas\n    , (SELECT COUNT(1) FROM public.fato_proposicoes WHERE resumo_executivo IS NOT NULL) AS total_resumos\n    , (SELECT COUNT(1) FROM public.fato_proposicoes WHERE data_apresentacao >= NOW() - INTERVAL '7 days') AS proposicoes_7d\n    , (SELECT COUNT(1) FROM public.fato_votacoes WHERE data_hora_registro >= NOW() - INTERVAL '7 days') AS votacoes_7d\n    , (SELECT ROUND(COALESCE(SUM(valor_liquido), 0), 2) FROM public.fato_despesas) AS total_despesas_brl\n    , (SELECT COUNT(1) FROM public.dim_deputados) AS total_deputados\n    , (SELECT COUNT(1) FROM public.dim_partidos) AS total_partidos\n)\n, temas AS (\n  SELECT tema_ia\n    , COUNT(1) AS qtd\n    , ROUND(100.0 * COUNT(1) / NULLIF(SUM(COUNT(1)) OVER (), 0), 1) AS pct\n  FROM public.fato_proposicoes\n  WHERE tema_ia IS NOT NULL\n  GROUP BY tema_ia\n  ORDER BY qtd DESC\n  LIMIT 8\n)\n, top_props AS (\n  SELECT id_proposicao\n    , sigla_tipo\n    , numero\n    , ano\n    , tema_ia\n    , ROUND(similaridade_tema::numeric, 3) AS similaridade_tema\n    , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n    , TO_CHAR(data_apresentacao AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS data_br\n    , uri\n  FROM public.fato_proposicoes\n  WHERE tema_ia IS NOT NULL\n    AND resumo_executivo IS NOT NULL\n  ORDER BY CASE\n      WHEN tema_ia IN (\n        'Tecnologia, Dados e Intelig�ncia Artificial'\n        , 'Sistema Tribut�rio e Fiscal'\n        , 'Economia, Mercado Financeiro e Regula��o'\n      ) THEN 0\n      ELSE 1\n    END\n    , CASE WHEN sigla_tipo IN ('PL', 'PLP', 'PEC', 'MPV') THEN 0 ELSE 1 END\n    , similaridade_tema DESC NULLS LAST\n  LIMIT 6\n)\n, votacoes AS (\n  SELECT id_votacao\n    , COALESCE(NULLIF(proposicao_objeto, ''), 'Deliberacao de Plenario/Comissao') AS proposicao_objeto\n    , sigla_orgao\n    , TO_CHAR(data_votacao, 'DD/MM/YYYY') AS data_br\n    , aprovacao\n    , LEFT(COALESCE(descricao, ''), 180) AS descricao\n  FROM public.fato_votacoes\n  ORDER BY data_hora_registro DESC NULLS LAST\n  LIMIT 5\n)\n, despesas_uf AS (\n  SELECT d.sigla_uf\n    , d.sigla_partido\n    , COUNT(f.id_despesa) AS qtd\n    , ROUND(SUM(f.valor_liquido), 2) AS total_brl\n  FROM public.fato_despesas f\n  JOIN public.dim_deputados d ON d.id_deputado = f.id_deputado\n  GROUP BY d.sigla_uf, d.sigla_partido\n  ORDER BY total_brl DESC\n  LIMIT 5\n)\n, categorias_despesa AS (\n  SELECT tipo_despesa\n    , COUNT(1) AS qtd\n    , ROUND(SUM(valor_liquido), 2) AS total_brl\n  FROM public.fato_despesas\n  GROUP BY tipo_despesa\n  ORDER BY total_brl DESC\n  LIMIT 4\n)\nSELECT json_build_object(\n  'edicao', 'DIARIO'\n  , 'kpis', (SELECT row_to_json(kpis) FROM kpis)\n  , 'temas', COALESCE((SELECT json_agg(row_to_json(temas)) FROM temas), '[]'::json)\n  , 'top_proposicoes', COALESCE((SELECT json_agg(row_to_json(top_props)) FROM top_props), '[]'::json)\n  , 'votacoes', COALESCE((SELECT json_agg(row_to_json(votacoes)) FROM votacoes), '[]'::json)\n  , 'despesas_uf', COALESCE((SELECT json_agg(row_to_json(despesas_uf)) FROM despesas_uf), '[]'::json)\n  , 'categorias_despesa', COALESCE((SELECT json_agg(row_to_json(categorias_despesa)) FROM categorias_despesa), '[]'::json)\n) AS relatorio;",
+        "options": {}
       },
       "credentials": {
-        "smtp": {
-          "id": "CONFIGURE_SMTP_CREDENTIAL",
-          "name": "SMTP account"
+        "postgres": {
+          "id": "Br8BcjRk8bEwtthU",
+          "name": "Postgres account"
         }
       }
     },
     {
-      "id": "dfdaa0eb-fa86-4533-b122-1887451aef5d",
-      "name": "Sticky Note descricao workflow",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [240, 20],
+      "name": "Gerar HTML relatorio diario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        400
+      ],
       "parameters": {
-        "content": "## Radar Legislativo (Bussola Publica) — v2 (OpenAI)\n- **06h00 Diario:** Dispara `POST http://127.0.0.1:8085/run-pipeline` (ETL + OpenAI embeddings), consulta temas criticos (24h) e envia alerta no Telegram + e-mail HTML se houver resultados.\n- **Segunda 08h00:** Consulta Top 5 proposicoes dos ultimos 7 dias no Supabase e envia digest semanal no Telegram + e-mail HTML.\n- **Guards:** Se nao houver resultados (IF node), os nos de notificacao sao ignorados automaticamente.\n- **Credenciais a configurar no n8n:** `Postgres account`, `Telegram account`, `SMTP account`.",
-        "color": 4,
-        "width": 740,
-        "height": 160
+        "jsCode": "function buildExecutiveReport(rel, editionLabel) {\n  const esc = (v) => String(v === null || v === undefined ? '' : v)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n\n  const fmtInt = (n) => {\n    const num = Math.round(Number(n || 0));\n    return num.toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');\n  };\n\n  const fmtBRL = (n) => {\n    const val = Number(n || 0).toFixed(2);\n    const parts = val.split('.');\n    const intPart = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');\n    return 'R$ ' + intPart + ',' + parts[1];\n  };\n\n  const fmtCompactBRL = (n) => {\n    const num = Number(n || 0);\n    if (num >= 1000000) {\n      return 'R$ ' + (num / 1000000).toFixed(2).replace('.', ',') + ' mi';\n    }\n    return fmtBRL(num);\n  };\n\n  const themeStyle = (tema) => {\n    const t = String(tema || '').toLowerCase();\n    if (t.indexOf('tecnologia') !== -1) return { bg: '#EDE9FE', fg: '#5B21B6', bar: '#7C3AED' };\n    if (t.indexOf('tribut') !== -1) return { bg: '#FEF3C7', fg: '#92400E', bar: '#D97706' };\n    if (t.indexOf('economia') !== -1) return { bg: '#D1FAE5', fg: '#065F46', bar: '#059669' };\n    if (t.indexOf('seguran') !== -1) return { bg: '#FEE2E2', fg: '#991B1B', bar: '#DC2626' };\n    if (t.indexOf('trabalho') !== -1) return { bg: '#E0F2FE', fg: '#075985', bar: '#0284C7' };\n    if (t.indexOf('infraestrutura') !== -1) return { bg: '#FFEDD5', fg: '#9A3412', bar: '#EA580C' };\n    if (t.indexOf('sa') !== -1 && t.indexOf('de') !== -1) return { bg: '#FCE7F3', fg: '#9D174D', bar: '#DB2777' };\n    return { bg: '#E2E8F0', fg: '#1E293B', bar: '#2563EB' };\n  };\n\n  const kpis = rel.kpis || {};\n  const temas = Array.isArray(rel.temas) ? rel.temas : [];\n  const props = Array.isArray(rel.top_proposicoes) ? rel.top_proposicoes : [];\n  const votacoes = Array.isArray(rel.votacoes) ? rel.votacoes : [];\n  const despesasUf = Array.isArray(rel.despesas_uf) ? rel.despesas_uf : [];\n  const catDesp = Array.isArray(rel.categorias_despesa) ? rel.categorias_despesa : [];\n\n  const edicao = editionLabel || (rel.edicao === 'DIARIO' ? 'EDICAO DIARIA' : 'BOLETIM SEMANAL EXECUTIVO');\n  const nowBr = (typeof $now !== 'undefined' && $now.setZone)\n    ? $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm')\n    : '';\n  const dateShort = nowBr.slice(0, 10);\n\n  const topTema = temas.length > 0 ? temas[0] : { tema_ia: 'Monitoramento Geral', pct: 0, qtd: 0 };\n\n  let temasRows = '';\n  for (let i = 0; i < temas.length; i++) {\n    const t = temas[i];\n    const st = themeStyle(t.tema_ia);\n    const pctNum = Math.max(4, Math.min(100, Number(t.pct || 0)));\n    temasRows += ''\n      + '<tr>'\n      + '  <td style=\"padding:7px 0; font-size:13px; color:#1E293B; font-weight:600; width:44%;\">' + esc(t.tema_ia) + '</td>'\n      + '  <td style=\"padding:7px 12px; width:38%;\">'\n      + '    <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#E2E8F0; border-radius:4px; overflow:hidden;\">'\n      + '      <tr>'\n      + '        <td style=\"width:' + pctNum + '%; height:9px; background-color:' + st.bar + '; font-size:1px; line-height:9px;\">&nbsp;</td>'\n      + '        <td style=\"height:9px; font-size:1px; line-height:9px;\">&nbsp;</td>'\n      + '      </tr>'\n      + '    </table>'\n      + '  </td>'\n      + '  <td align=\"right\" style=\"padding:7px 0; font-size:12px; color:#475569; white-space:nowrap; width:18%;\"><strong>' + fmtInt(t.qtd) + '</strong> (' + Number(t.pct || 0).toFixed(1).replace('.', ',') + '%)</td>'\n      + '</tr>';\n  }\n\n  let propCards = '';\n  for (let i = 0; i < props.length; i++) {\n    const p = props[i];\n    const st = themeStyle(p.tema_ia);\n    const scorePct = (Number(p.similaridade_tema || 0) * 100).toFixed(1).replace('.', ',') + '%';\n    const camaraUrl = 'https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=' + encodeURIComponent(String(p.id_proposicao || ''));\n    const apiUrl = p.uri ? String(p.uri) : camaraUrl;\n    propCards += ''\n      + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-bottom:14px; border:1px solid #CBD5E1; border-radius:8px; background-color:#FFFFFF;\">'\n      + '  <tr>'\n      + '    <td style=\"padding:16px 18px;\">'\n      + '      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">'\n      + '        <tr>'\n      + '          <td style=\"vertical-align:middle;\">'\n      + '            <span style=\"display:inline-block; background-color:#0F172A; color:#FFFFFF; font-size:12px; font-weight:700; padding:4px 10px; border-radius:4px; letter-spacing:0.3px;\">' + esc(p.sigla_tipo) + ' ' + esc(p.numero) + '/' + esc(p.ano) + '</span>'\n      + '            <span style=\"display:inline-block; background-color:' + st.bg + '; color:' + st.fg + '; font-size:11px; font-weight:700; padding:4px 10px; border-radius:4px; margin-left:6px;\">' + esc(p.tema_ia) + '</span>'\n      + '          </td>'\n      + '          <td align=\"right\" style=\"vertical-align:middle; font-size:11px; color:#64748B; white-space:nowrap;\">'\n      + '            Ader&ecirc;ncia IA: <strong style=\"color:#0F172A;\">' + scorePct + '</strong> &middot; ' + esc(p.data_br || dateShort)\n      + '          </td>'\n      + '        </tr>'\n      + '      </table>'\n      + '      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:12px;\">'\n      + '        <tr>'\n      + '          <td style=\"background-color:#F8FAFC; border-left:3px solid ' + st.bar + '; padding:10px 14px; font-size:13.5px; line-height:1.55; color:#334155;\">'\n      +              esc(p.resumo_executivo)\n      + '          </td>'\n      + '        </tr>'\n      + '      </table>'\n      + '      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin-top:12px;\">'\n      + '        <tr>'\n      + '          <td>'\n      + '            <a href=\"' + esc(camaraUrl) + '\" target=\"_blank\" style=\"display:inline-block; background-color:#0284C7; color:#FFFFFF; text-decoration:none; font-size:12px; font-weight:700; padding:7px 14px; border-radius:5px;\">Ver Tramita&ccedil;&atilde;o na C&acirc;mara &rarr;</a>'\n      + '            <a href=\"' + esc(apiUrl) + '\" target=\"_blank\" style=\"display:inline-block; color:#64748B; text-decoration:underline; font-size:11.5px; margin-left:12px;\">Dados JSON (API v2)</a>'\n      + '          </td>'\n      + '        </tr>'\n      + '      </table>'\n      + '    </td>'\n      + '  </tr>'\n      + '</table>';\n  }\n\n  let votRows = '';\n  for (let i = 0; i < votacoes.length; i++) {\n    const v = votacoes[i];\n    const rowBg = (i % 2 === 0) ? '#FFFFFF' : '#F8FAFC';\n    let badgeBg = '#E2E8F0';\n    let badgeFg = '#334155';\n    let badgeTxt = 'DELIBERA&Ccedil;&Atilde;O';\n    if (v.aprovacao === 1) { badgeBg = '#DCFCE7'; badgeFg = '#166534'; badgeTxt = 'APROVADA'; }\n    else if (v.aprovacao === 0) { badgeBg = '#FEE2E2'; badgeFg = '#991B1B'; badgeTxt = 'REJEITADA'; }\n    votRows += ''\n      + '<tr style=\"background-color:' + rowBg + ';\">'\n      + '  <td style=\"padding:10px 10px; border-bottom:1px solid #E2E8F0; font-size:12px; color:#475569; white-space:nowrap;\">' + esc(v.data_br || '') + '<br><strong style=\"color:#0F172A;\">' + esc(v.sigla_orgao || 'CAMARA') + '</strong></td>'\n      + '  <td style=\"padding:10px 10px; border-bottom:1px solid #E2E8F0; font-size:12.5px; color:#1E293B; line-height:1.45;\">' + esc(v.descricao || v.proposicao_objeto) + '</td>'\n      + '  <td align=\"right\" style=\"padding:10px 10px; border-bottom:1px solid #E2E8F0; white-space:nowrap;\"><span style=\"display:inline-block; background-color:' + badgeBg + '; color:' + badgeFg + '; font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:4px;\">' + badgeTxt + '</span></td>'\n      + '</tr>';\n  }\n\n  let despUfRows = '';\n  for (let i = 0; i < despesasUf.length; i++) {\n    const d = despesasUf[i];\n    despUfRows += ''\n      + '<tr>'\n      + '  <td style=\"padding:7px 0; border-bottom:1px solid #E2E8F0; font-size:12.5px; color:#0F172A; font-weight:700;\">' + esc(d.sigla_uf) + ' / ' + esc(d.sigla_partido) + '</td>'\n      + '  <td align=\"center\" style=\"padding:7px 6px; border-bottom:1px solid #E2E8F0; font-size:12px; color:#64748B;\">' + fmtInt(d.qtd) + '</td>'\n      + '  <td align=\"right\" style=\"padding:7px 0; border-bottom:1px solid #E2E8F0; font-size:12.5px; color:#0F172A; font-weight:600; white-space:nowrap;\">' + fmtBRL(d.total_brl) + '</td>'\n      + '</tr>';\n  }\n\n  let catRows = '';\n  for (let i = 0; i < catDesp.length; i++) {\n    const c = catDesp[i];\n    catRows += ''\n      + '<tr>'\n      + '  <td style=\"padding:7px 0; border-bottom:1px solid #E2E8F0; font-size:12px; color:#334155;\">' + esc(c.tipo_despesa) + '</td>'\n      + '  <td align=\"right\" style=\"padding:7px 0; border-bottom:1px solid #E2E8F0; font-size:12px; color:#0F172A; font-weight:600; white-space:nowrap;\">' + fmtBRL(c.total_brl) + '</td>'\n      + '</tr>';\n  }\n\n  const html = ''\n    + '<!DOCTYPE html>'\n    + '<html lang=\"pt-BR\">'\n    + '<head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\"></head>'\n    + '<body style=\"margin:0; padding:0; background-color:#F1F5F9; font-family:Segoe UI, Arial, Helvetica, sans-serif; color:#0F172A;\">'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#F1F5F9; padding:24px 12px;\">'\n    + '  <tr><td align=\"center\">'\n    + '    <table role=\"presentation\" width=\"680\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:680px; width:100%; background-color:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; overflow:hidden;\">'\n    + '      <tr><td style=\"height:5px; background-color:#0284C7; font-size:1px; line-height:5px;\">&nbsp;</td></tr>'\n    + '      <tr>'\n    + '        <td style=\"background-color:#0F172A; padding:26px 28px;\">'\n    + '          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">'\n    + '            <tr>'\n    + '              <td>'\n    + '                <div style=\"font-size:11px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; color:#38BDF8;\">B&uacute;ssola P&uacute;blica &middot; Intelig&ecirc;ncia Legislativa</div>'\n    + '                <div style=\"font-size:24px; font-weight:800; color:#FFFFFF; margin-top:6px;\">Radar Legislativo</div>'\n    + '                <div style=\"font-size:13px; color:#94A3B8; margin-top:4px;\">Monitoramento Cont&iacute;nuo da C&acirc;mara dos Deputados (' + fmtInt(kpis.total_deputados || 513) + ' Deputados &middot; ' + fmtInt(kpis.total_partidos || 21) + ' Partidos)</div>'\n    + '              </td>'\n    + '              <td align=\"right\" style=\"vertical-align:top;\">'\n    + '                <span style=\"display:inline-block; background-color:#1E293B; border:1px solid #334155; color:#38BDF8; font-size:11px; font-weight:700; padding:6px 12px; border-radius:20px; letter-spacing:0.6px; white-space:nowrap;\">' + esc(edicao) + '</span>'\n    + '                <div style=\"font-size:11.5px; color:#94A3B8; margin-top:8px;\">Emitido em ' + esc(nowBr) + ' BRT</div>'\n    + '              </td>'\n    + '            </tr>'\n    + '          </table>'\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"padding:20px 28px 8px 28px;\">'\n    + '          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color:#F0F9FF; border:1px solid #BAE6FD; border-left:4px solid #0284C7; border-radius:6px;\">'\n    + '            <tr>'\n    + '              <td style=\"padding:14px 16px; font-size:13.5px; line-height:1.55; color:#0C4A6E;\">'\n    + '                <strong>S&iacute;ntese Executiva:</strong> Base consolidada com <strong>' + fmtInt(kpis.total_proposicoes) + '</strong> proposi&ccedil;&otilde;es (' + fmtInt(kpis.proposicoes_7d) + ' nos &uacute;ltimos 7 dias) e <strong>' + fmtInt(kpis.total_classificadas) + '</strong> classifica&ccedil;&otilde;es autom&aacute;ticas por IA. O tema predominante na janela &eacute; <strong>' + esc(topTema.tema_ia) + '</strong> (' + Number(topTema.pct || 0).toFixed(1).replace('.', ',') + '%). Custo operacional de IA mantido em <strong>US$ 0,00</strong>.'\n    + '              </td>'\n    + '            </tr>'\n    + '          </table>'\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"padding:14px 28px;\">'\n    + '          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">'\n    + '            <tr>'\n    + '              <td width=\"24%\" style=\"vertical-align:top; background-color:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px;\">'\n    + '                <div style=\"font-size:10.5px; font-weight:700; color:#64748B; text-transform:uppercase;\">Proposi&ccedil;&otilde;es DW</div>'\n    + '                <div style=\"font-size:21px; font-weight:800; color:#0F172A; margin-top:4px;\">' + fmtInt(kpis.total_proposicoes) + '</div>'\n    + '                <div style=\"font-size:11px; color:#0284C7; margin-top:2px;\">+' + fmtInt(kpis.proposicoes_7d) + ' nos &uacute;ltimos 7d</div>'\n    + '              </td>'\n    + '              <td width=\"1.3%\">&nbsp;</td>'\n    + '              <td width=\"24%\" style=\"vertical-align:top; background-color:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px;\">'\n    + '                <div style=\"font-size:10.5px; font-weight:700; color:#64748B; text-transform:uppercase;\">Camada de IA</div>'\n    + '                <div style=\"font-size:21px; font-weight:800; color:#6D28D9; margin-top:4px;\">' + fmtInt(kpis.total_classificadas) + '</div>'\n    + '                <div style=\"font-size:11px; color:#475569; margin-top:2px;\">' + fmtInt(kpis.total_resumos) + ' resumos</div>'\n    + '              </td>'\n    + '              <td width=\"1.3%\">&nbsp;</td>'\n    + '              <td width=\"24%\" style=\"vertical-align:top; background-color:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px;\">'\n    + '                <div style=\"font-size:10.5px; font-weight:700; color:#64748B; text-transform:uppercase;\">Vota&ccedil;&otilde;es (7d)</div>'\n    + '                <div style=\"font-size:21px; font-weight:800; color:#059669; margin-top:4px;\">' + fmtInt(kpis.votacoes_7d) + '</div>'\n    + '                <div style=\"font-size:11px; color:#475569; margin-top:2px;\">Delibera&ccedil;&otilde;es 7d</div>'\n    + '              </td>'\n    + '              <td width=\"1.3%\">&nbsp;</td>'\n    + '              <td width=\"24%\" style=\"vertical-align:top; background-color:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px;\">'\n    + '                <div style=\"font-size:10.5px; font-weight:700; color:#64748B; text-transform:uppercase;\">Cota CEAP</div>'\n    + '                <div style=\"font-size:20px; font-weight:800; color:#B45309; margin-top:4px;\">' + fmtCompactBRL(kpis.total_despesas_brl) + '</div>'\n    + '                <div style=\"font-size:11px; color:#475569; margin-top:2px;\">Negativos retidos</div>'\n    + '              </td>'\n    + '            </tr>'\n    + '          </table>'\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"padding:10px 28px 18px 28px;\">'\n    + '          <div style=\"font-size:15px; font-weight:800; color:#0F172A; border-bottom:2px solid #E2E8F0; padding-bottom:8px; margin-bottom:10px;\">1. Term&ocirc;metro Tem&aacute;tico (Classifica&ccedil;&atilde;o por Embeddings + Cosseno)</div>'\n    + '          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">' + temasRows + '</table>'\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"padding:6px 28px 14px 28px;\">'\n    + '          <div style=\"font-size:15px; font-weight:800; color:#0F172A; border-bottom:2px solid #E2E8F0; padding-bottom:8px; margin-bottom:14px;\">2. Projetos Priorit&aacute;rios &amp; An&aacute;lise Executiva de IA</div>'\n    +            propCards\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"padding:6px 28px 18px 28px;\">'\n    + '          <div style=\"font-size:15px; font-weight:800; color:#0F172A; border-bottom:2px solid #E2E8F0; padding-bottom:8px; margin-bottom:10px;\">3. Radar de Vota&ccedil;&otilde;es Recentes (Plen&aacute;rio &amp; Comiss&otilde;es)</div>'\n    + '          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"border:1px solid #E2E8F0; border-radius:6px; overflow:hidden;\">'\n    + '            <tr style=\"background-color:#F1F5F9;\">'\n    + '              <th align=\"left\" style=\"padding:8px 10px; font-size:11px; color:#475569; text-transform:uppercase;\">Data / &Oacute;rg&atilde;o</th>'\n    + '              <th align=\"left\" style=\"padding:8px 10px; font-size:11px; color:#475569; text-transform:uppercase;\">Delibera&ccedil;&atilde;o</th>'\n    + '              <th align=\"right\" style=\"padding:8px 10px; font-size:11px; color:#475569; text-transform:uppercase;\">Resultado</th>'\n    + '            </tr>'\n    +              votRows\n    + '          </table>'\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"padding:6px 28px 24px 28px;\">'\n    + '          <div style=\"font-size:15px; font-weight:800; color:#0F172A; border-bottom:2px solid #E2E8F0; padding-bottom:8px; margin-bottom:12px;\">4. Intelig&ecirc;ncia de Despesas Parlamentares (CEAP)</div>'\n    + '          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">'\n    + '            <tr>'\n    + '              <td width=\"48%\" style=\"vertical-align:top; background-color:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px 14px;\">'\n    + '                <div style=\"font-size:12px; font-weight:700; color:#0F172A; margin-bottom:8px;\">Top 5 UF / Partido</div>'\n    + '                <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">' + despUfRows + '</table>'\n    + '              </td>'\n    + '              <td width=\"4%\">&nbsp;</td>'\n    + '              <td width=\"48%\" style=\"vertical-align:top; background-color:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; padding:12px 14px;\">'\n    + '                <div style=\"font-size:12px; font-weight:700; color:#0F172A; margin-bottom:8px;\">Principais Categorias</div>'\n    + '                <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">' + catRows + '</table>'\n    + '              </td>'\n    + '            </tr>'\n    + '          </table>'\n    + '        </td>'\n    + '      </tr>'\n    + '      <tr>'\n    + '        <td style=\"background-color:#0F172A; padding:18px 28px; text-align:center;\">'\n    + '          <div style=\"font-size:12px; font-weight:700; color:#E2E8F0;\">B&uacute;ssola P&uacute;blica &middot; Radar Legislativo Aut&ocirc;nomo</div>'\n    + '          <div style=\"font-size:11px; color:#94A3B8; margin-top:5px;\">Fonte: API Dados Abertos da C&acirc;mara dos Deputados &middot; Warehouse: Supabase PostgreSQL 17 + pgvector &middot; IA: Gemini Free Tier &middot; Orquestra&ccedil;&atilde;o: n8n</div>'\n    + '        </td>'\n    + '      </tr>'\n    + '    </table>'\n    + '  </td></tr>'\n    + '</table>'\n    + '</body>'\n    + '</html>';\n\n  const subject = 'Bússola Pública | Radar Legislativo (Edição Diária ' + dateShort + ')';\n  return { subject, html };\n}\n\nconst rel = ($input.first().json && $input.first().json.relatorio) ? $input.first().json.relatorio : {};\nconst res = buildExecutiveReport(rel, 'EDICAO DIARIA');\nreturn [{ json: { subject: res.subject, html: res.html, edicao: 'DIARIO' } }];\n"
+      }
+    },
+    {
+      "name": "Enviar relatorio diario Brevo",
+      "type": "n8n-nodes-base.sendInBlue",
+      "typeVersion": 1.1,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1376,
+        400
+      ],
+      "parameters": {
+        "sendHTML": true,
+        "subject": "={{ $json.subject }}",
+        "htmlContent": "={{ $json.html }}",
+        "sender": "squad22005@gmail.com",
+        "recipients": "aj_hottz@hotmail.com; mateus.crudo@gmail.com",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "credentials": {
+        "sendInBlueApi": {
+          "id": "QSAwOc6cRbturDhI",
+          "name": "Brevo account"
+        }
+      }
+    },
+    {
+      "name": "Consultar dados relatorio semanal",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        528,
+        960
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH kpis AS (\n  SELECT (SELECT COUNT(1) FROM public.fato_proposicoes) AS total_proposicoes\n    , (SELECT COUNT(1) FROM public.fato_proposicoes WHERE tema_ia IS NOT NULL) AS total_classificadas\n    , (SELECT COUNT(1) FROM public.fato_proposicoes WHERE resumo_executivo IS NOT NULL) AS total_resumos\n    , (SELECT COUNT(1) FROM public.fato_proposicoes WHERE data_apresentacao >= NOW() - INTERVAL '7 days') AS proposicoes_7d\n    , (SELECT COUNT(1) FROM public.fato_votacoes WHERE data_hora_registro >= NOW() - INTERVAL '7 days') AS votacoes_7d\n    , (SELECT ROUND(COALESCE(SUM(valor_liquido), 0), 2) FROM public.fato_despesas) AS total_despesas_brl\n    , (SELECT COUNT(1) FROM public.dim_deputados) AS total_deputados\n    , (SELECT COUNT(1) FROM public.dim_partidos) AS total_partidos\n)\n, temas AS (\n  SELECT tema_ia\n    , COUNT(1) AS qtd\n    , ROUND(100.0 * COUNT(1) / NULLIF(SUM(COUNT(1)) OVER (), 0), 1) AS pct\n  FROM public.fato_proposicoes\n  WHERE tema_ia IS NOT NULL\n  GROUP BY tema_ia\n  ORDER BY qtd DESC\n  LIMIT 8\n)\n, top_props AS (\n  SELECT id_proposicao\n    , sigla_tipo\n    , numero\n    , ano\n    , tema_ia\n    , ROUND(similaridade_tema::numeric, 3) AS similaridade_tema\n    , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n    , TO_CHAR(data_apresentacao AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS data_br\n    , uri\n  FROM public.fato_proposicoes\n  WHERE tema_ia IS NOT NULL\n    AND resumo_executivo IS NOT NULL\n    AND data_apresentacao >= NOW() - INTERVAL '7 days'\n  ORDER BY CASE\n      WHEN sigla_tipo IN ('PL', 'PLP', 'PEC', 'MPV') THEN 0\n      WHEN sigla_tipo IN ('PDL', 'RIC') THEN 1\n      ELSE 2\n    END\n    , similaridade_tema DESC NULLS LAST\n  LIMIT 6\n)\n, votacoes AS (\n  SELECT id_votacao\n    , COALESCE(NULLIF(proposicao_objeto, ''), 'Deliberacao de Plenario/Comissao') AS proposicao_objeto\n    , sigla_orgao\n    , TO_CHAR(data_votacao, 'DD/MM/YYYY') AS data_br\n    , aprovacao\n    , LEFT(COALESCE(descricao, ''), 180) AS descricao\n  FROM public.fato_votacoes\n  ORDER BY data_hora_registro DESC NULLS LAST\n  LIMIT 5\n)\n, despesas_uf AS (\n  SELECT d.sigla_uf\n    , d.sigla_partido\n    , COUNT(f.id_despesa) AS qtd\n    , ROUND(SUM(f.valor_liquido), 2) AS total_brl\n  FROM public.fato_despesas f\n  JOIN public.dim_deputados d ON d.id_deputado = f.id_deputado\n  GROUP BY d.sigla_uf, d.sigla_partido\n  ORDER BY total_brl DESC\n  LIMIT 5\n)\n, categorias_despesa AS (\n  SELECT tipo_despesa\n    , COUNT(1) AS qtd\n    , ROUND(SUM(valor_liquido), 2) AS total_brl\n  FROM public.fato_despesas\n  GROUP BY tipo_despesa\n  ORDER BY total_brl DESC\n  LIMIT 4\n)\nSELECT json_build_object(\n  'edicao', 'SEMANAL'\n  , 'kpis', (SELECT row_to_json(kpis) FROM kpis)\n  , 'temas', COALESCE((SELECT json_agg(row_to_json(temas)) FROM temas), '[]'::json)\n  , 'top_proposicoes', COALESCE((SELECT json_agg(row_to_json(top_props)) FROM top_props), '[]'::json)\n  , 'votacoes', COALESCE((SELECT json_agg(row_to_json(votacoes)) FROM votacoes), '[]'::json)\n  , 'despesas_uf', COALESCE((SELECT json_agg(row_to_json(despesas_uf)) FROM despesas_uf), '[]'::json)\n  , 'categorias_despesa', COALESCE((SELECT json_agg(row_to_json(categorias_despesa)) FROM categorias_despesa), '[]'::json)\n) AS relatorio;",
+        "options": {}
+      },
+      "credentials": {
+        "postgres": {
+          "id": "Br8BcjRk8bEwtthU",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "name": "Gerar HTML relatorio semanal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        960
+      ],
+      "parameters": {
+        "jsCode": "const top5 = $('Agregar Top 5 semanal').item.json.top5 || [];\nconst semana = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day:'2-digit', month:'2-digit', year:'numeric' });\n\nconst linhas = top5.map((p, idx) => {\n  const resumo = (p.resumo_executivo || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const sim = Number(p.similaridade_tema || 0).toFixed(3);\n  const dataApres = p.data_apresentacao ? new Date(p.data_apresentacao).toLocaleDateString('pt-BR') : '-';\n  const link = p.uri ? `<a href=\"${p.uri}\" style=\"color:#1a73e8\">Ver proposi&ccedil;&atilde;o</a>` : '';\n  const badge = idx === 0 ? ' style=\"background:#1a237e;color:#fff\"' : ' style=\"background:#e8f0fe;color:#1a73e8\"';\n  return `\n    <tr style=\"border-bottom:1px solid #e0e0e0\">\n      <td style=\"padding:12px 8px;text-align:center;font-size:20px;font-weight:700;color:#1a237e\">${idx + 1}</td>\n      <td style=\"padding:12px 8px;font-weight:700;white-space:nowrap\">${p.sigla_tipo} ${p.numero}/${p.ano}<br><small style=\"color:#888;font-weight:400\">${dataApres}</small></td>\n      <td style=\"padding:12px 8px\"><span${badge};border-radius:4px;padding:2px 8px;font-size:12px\">${p.tema_ia}</span></td>\n      <td style=\"padding:12px 8px;color:#555;font-size:13px\">${resumo}</td>\n      <td style=\"padding:12px 8px;text-align:center;font-size:12px\">${sim}<br>${link}</td>\n    </tr>`;\n}).join('');\n\nconst html = `<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head><meta charset=\"UTF-8\"><title>Radar Legislativo - Digest Semanal</title></head>\n<body style=\"font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px\">\n<div style=\"max-width:860px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)\">\n  <div style=\"background:#1a237e;color:#fff;padding:28px 36px\">\n    <h1 style=\"margin:0;font-size:24px\">Radar Legislativo</h1>\n    <p style=\"margin:6px 0 0;opacity:.85;font-size:15px\">Digest Semanal &bull; Top 5 Proposi&ccedil;&otilde;es &bull; Semana de ${semana}</p>\n  </div>\n  <div style=\"padding:28px 36px\">\n    <p style=\"color:#555;margin-top:0\">As <strong>${top5.length}</strong> proposi&ccedil;&otilde;es de maior relev&acirc;ncia legislativa desta semana, classificadas pelo pipeline de Intelig&ecirc;ncia Artificial do Radar Legislativo:</p>\n    <table width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">\n      <thead>\n        <tr style=\"background:#1a237e;color:#fff\">\n          <th style=\"padding:10px 8px\">#</th>\n          <th style=\"padding:10px 8px;text-align:left\">Proposi&ccedil;&atilde;o</th>\n          <th style=\"padding:10px 8px;text-align:left\">Tema IA</th>\n          <th style=\"padding:10px 8px;text-align:left\">Resumo Executivo</th>\n          <th style=\"padding:10px 8px;text-align:center\">Sim. / Link</th>\n        </tr>\n      </thead>\n      <tbody>${linhas}</tbody>\n    </table>\n  </div>\n  <div style=\"background:#1a237e;padding:18px 36px;font-size:12px;color:rgba(255,255,255,.7);display:flex;justify-content:space-between\">\n    <span>Radar Legislativo &bull; B&uacute;ssola P&uacute;blica</span>\n    <span>Pipeline ETL + OpenAI &bull; API Dados Abertos C&acirc;mara dos Deputados</span>\n  </div>\n</div>\n</body></html>`;\n\nreturn [{ json: { subject: `Radar Legislativo: Digest Semanal Top 5 - ${semana}`, html } }];"
+      }
+    },
+    {
+      "name": "Enviar relatorio semanal Brevo",
+      "type": "n8n-nodes-base.sendInBlue",
+      "typeVersion": 1.1,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        1104,
+        960
+      ],
+      "parameters": {
+        "sendHTML": true,
+        "subject": "={{ $json.subject }}",
+        "htmlContent": "={{ $json.html }}",
+        "sender": "squad22005@gmail.com",
+        "recipients": "aj_hottz@hotmail.com",
+        "additionalFields": {},
+        "requestOptions": {}
+      },
+      "credentials": {
+        "sendInBlueApi": {
+          "id": "QSAwOc6cRbturDhI",
+          "name": "Brevo account"
+        }
       }
     }
   ],
   "connections": {
     "Agendar pipeline diario 06h": {
-      "main": [[{ "node": "Executar pipeline Python (8085)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Executar pipeline Python (8085)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Executar pipeline Python (8085)": {
-      "main": [[{ "node": "Consultar proposicoes criticas 24h", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Consultar proposicoes criticas 24h",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Consultar dados relatorio diario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Consultar proposicoes criticas 24h": {
-      "main": [[{ "node": "Tem alertas criticos?", "type": "main", "index": 0 }]]
-    },
-    "Tem alertas criticos?": {
       "main": [
-        [{ "node": "Agregar alertas criticos", "type": "main", "index": 0 }],
-        []
+        [
+          {
+            "node": "Agregar alertas criticos",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Agregar alertas criticos": {
       "main": [
         [
-          { "node": "Enviar alerta diario Telegram", "type": "main", "index": 0 },
-          { "node": "Montar HTML alerta diario", "type": "main", "index": 0 }
+          {
+            "node": "Enviar alerta diario Telegram",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
-    "Montar HTML alerta diario": {
-      "main": [[{ "node": "Enviar alerta diario Email", "type": "main", "index": 0 }]]
-    },
     "Agendar resumo semanal Seg 08h": {
-      "main": [[{ "node": "Consultar Top 5 semanal (7d)", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Consultar Top 5 semanal (7d)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Consultar dados relatorio semanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Consultar Top 5 semanal (7d)": {
-      "main": [[{ "node": "Tem proposicoes esta semana?", "type": "main", "index": 0 }]]
-    },
-    "Tem proposicoes esta semana?": {
       "main": [
-        [{ "node": "Agregar Top 5 semanal", "type": "main", "index": 0 }],
-        []
+        [
+          {
+            "node": "Agregar Top 5 semanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Agregar Top 5 semanal": {
       "main": [
         [
-          { "node": "Enviar resumo semanal Telegram", "type": "main", "index": 0 },
-          { "node": "Montar HTML digest semanal", "type": "main", "index": 0 }
+          {
+            "node": "Enviar resumo semanal Telegram",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
-    "Montar HTML digest semanal": {
-      "main": [[{ "node": "Enviar digest semanal Email", "type": "main", "index": 0 }]]
+    "Consultar dados relatorio diario": {
+      "main": [
+        [
+          {
+            "node": "Gerar HTML relatorio diario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar HTML relatorio diario": {
+      "main": [
+        [
+          {
+            "node": "Enviar relatorio diario Brevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar dados relatorio semanal": {
+      "main": [
+        [
+          {
+            "node": "Gerar HTML relatorio semanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar HTML relatorio semanal": {
+      "main": [
+        [
+          {
+            "node": "Enviar relatorio semanal Brevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
-    "timezone": "America/Sao_Paulo"
-  }
+    "availableInMCP": true,
+    "timezone": "America/Sao_Paulo",
+    "binaryMode": "separate"
+  },
+  "staticData": {
+    "node:Agendar pipeline diario 06h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Agendar resumo semanal Seg 08h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": {}
 }
