@@ -93,7 +93,7 @@
       ],
       "parameters": {
         "chatId": "6496560055",
-        "text": "=<b>Radar Legislativo: Alerta Diario (Temas Criticos)</b>\n<i>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm') }}</i>\n\n{{ $('Agregar alertas criticos').item.json.proposicoes.map((p, idx) => (idx + 1) + '. <b>' + p.sigla_tipo + ' ' + p.numero + '/' + p.ano + '</b> [' + p.tema_ia + ']\\nSimilaridade: ' + Number(p.similaridade_tema || 0).toFixed(3) + '\\nResumo: ' + String(p.resumo_executivo || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 220) + '...' + (p.uri ? '\\n<a href=\"' + p.uri + '\">Ver proposicao</a>' : '')).join('\\n\\n') }}",
+        "text": "=<b>Radar Legislativo: Alerta Diario (Temas Criticos)</b>\n<i>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm') }}</i>\n\n{{ $('Agregar alertas criticos').item.json.proposicoes.map((p, idx) => (idx + 1) + '. <b>' + p.sigla_tipo + ' ' + p.numero + '/' + p.ano + '</b> [' + p.tema_ia + ']\\nSimilaridade: ' + Number(p.similaridade_tema || 0).toFixed(3) + '\\nResumo: ' + String(p.resumo_executivo || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 220) + '...' + '\\n<a href=\"https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=' + p.id_proposicao + '\">Ver na Câmara →</a>').join('\\n\\n') }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
@@ -180,7 +180,7 @@
       ],
       "parameters": {
         "chatId": "6496560055",
-        "text": "=<b>Radar Legislativo: Resumo Semanal Top 5</b>\n<i>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}</i>\n\n{{ $('Agregar Top 5 semanal').item.json.top5.map((p, idx) => (idx + 1) + '. <b>' + p.sigla_tipo + ' ' + p.numero + '/' + p.ano + '</b> [' + p.tema_ia + ']\\nSimilaridade: ' + Number(p.similaridade_tema || 0).toFixed(3) + '\\nResumo: ' + String(p.resumo_executivo || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 220) + '...' + (p.uri ? '\\n<a href=\"' + p.uri + '\">Ver proposicao</a>' : '')).join('\\n\\n') }}",
+        "text": "=<b>Radar Legislativo: Resumo Semanal Top 5</b>\n<i>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}</i>\n\n{{ $('Agregar Top 5 semanal').item.json.top5.map((p, idx) => (idx + 1) + '. <b>' + p.sigla_tipo + ' ' + p.numero + '/' + p.ano + '</b> [' + p.tema_ia + ']\\nSimilaridade: ' + Number(p.similaridade_tema || 0).toFixed(3) + '\\nResumo: ' + String(p.resumo_executivo || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').slice(0, 220) + '...' + '\\n<a href=\"https://www.camara.leg.br/proposicoesWeb/fichadetramitacao?idProposicao=' + p.id_proposicao + '\">Ver na Câmara →</a>').join('\\n\\n') }}",
         "additionalFields": {
           "appendAttribution": false,
           "disable_web_page_preview": true,
