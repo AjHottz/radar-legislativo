@@ -1,6 +1,6 @@
 {
-  "name": "Monitorar Radar Legislativo e notificar Telegram",
-  "description": "Executa o pipeline diario (ETL + IA Gemini) do Radar Legislativo via runner Python local, consulta proposicoes criticas no Supabase e envia alertas e resumo semanal Top 5 no Telegram.",
+  "name": "Monitorar Radar Legislativo e notificar Telegram + Email",
+  "description": "Executa o pipeline diario (ETL + OpenAI) do Radar Legislativo via runner Python local, consulta proposicoes criticas no Supabase e envia alertas e resumo semanal no Telegram e por e-mail HTML.",
   "active": false,
   "nodes": [
     {
@@ -8,10 +8,7 @@
       "name": "Agendar pipeline diario 06h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
-      "position": [
-        240,
-        220
-      ],
+      "position": [240, 220],
       "parameters": {
         "rule": {
           "interval": [
@@ -30,10 +27,7 @@
       "name": "Executar pipeline Python (8085)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
-      "position": [
-        520,
-        220
-      ],
+      "position": [520, 220],
       "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8085/run-pipeline",
@@ -42,9 +36,7 @@
         "contentType": "json",
         "specifyBody": "json",
         "jsonBody": "{\"step\": \"all\", \"days\": 2, \"limit\": 20}",
-        "options": {
-          "timeout": 300000
-        }
+        "options": { "timeout": 300000 }
       },
       "retryOnFail": true,
       "maxTries": 3,
@@ -55,10 +47,7 @@
       "name": "Consultar proposicoes criticas 24h",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
-      "position": [
-        800,
-        220
-      ],
+      "position": [800, 220],
       "parameters": {
         "resource": "database",
         "operation": "executeQuery",
@@ -76,14 +65,32 @@
       }
     },
     {
+      "id": "if-daily-has-results",
+      "name": "Tem alertas criticos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1080, 220],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-daily",
+              "leftValue": "={{ $items().length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
       "id": "9dc1025e-aa80-4997-8774-ba5942a4edfb",
       "name": "Agregar alertas criticos",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
-      "position": [
-        1080,
-        220
-      ],
+      "position": [1360, 160],
       "parameters": {
         "aggregate": "aggregateAllItemData",
         "destinationFieldName": "proposicoes",
@@ -95,10 +102,7 @@
       "name": "Enviar alerta diario Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [
-        1360,
-        220
-      ],
+      "position": [1640, 80],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
@@ -121,23 +125,49 @@
       }
     },
     {
+      "id": "code-daily-html",
+      "name": "Montar HTML alerta diario",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, 240],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const proposicoes = $('Agregar alertas criticos').item.json.proposicoes || [];\nconst dataHora = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n\nconst linhas = proposicoes.map((p, idx) => {\n  const resumo = (p.resumo_executivo || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const sim = Number(p.similaridade_tema || 0).toFixed(3);\n  const link = p.uri ? `<a href=\"${p.uri}\" style=\"color:#1a73e8\">Ver proposi&ccedil;&atilde;o</a>` : '';\n  return `\n    <tr style=\"border-bottom:1px solid #e0e0e0\">\n      <td style=\"padding:12px 8px;font-weight:700;white-space:nowrap\">${p.sigla_tipo} ${p.numero}/${p.ano}</td>\n      <td style=\"padding:12px 8px\"><span style=\"background:#e8f0fe;color:#1a73e8;border-radius:4px;padding:2px 8px;font-size:12px\">${p.tema_ia}</span></td>\n      <td style=\"padding:12px 8px;color:#555;font-size:13px\">${resumo}</td>\n      <td style=\"padding:12px 8px;text-align:center;font-size:12px\">${sim}<br>${link}</td>\n    </tr>`;\n}).join('');\n\nconst html = `<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head><meta charset=\"UTF-8\"><title>Radar Legislativo - Alerta Diario</title></head>\n<body style=\"font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px\">\n<div style=\"max-width:800px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)\">\n  <div style=\"background:#1a237e;color:#fff;padding:24px 32px\">\n    <h1 style=\"margin:0;font-size:22px\">Radar Legislativo</h1>\n    <p style=\"margin:4px 0 0;opacity:.85;font-size:14px\">Alerta Diario - Temas Criticos &bull; ${dataHora}</p>\n  </div>\n  <div style=\"padding:24px 32px\">\n    <p style=\"color:#555;margin-top:0\">Foram identificadas <strong>${proposicoes.length}</strong> proposi&ccedil;&otilde;es classificadas em temas criticos nas &uacute;ltimas 24 horas:</p>\n    <table width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">\n      <thead>\n        <tr style=\"background:#f1f3f4\">\n          <th style=\"padding:10px 8px;text-align:left\">Proposi&ccedil;&atilde;o</th>\n          <th style=\"padding:10px 8px;text-align:left\">Tema IA</th>\n          <th style=\"padding:10px 8px;text-align:left\">Resumo Executivo</th>\n          <th style=\"padding:10px 8px;text-align:center\">Sim. / Link</th>\n        </tr>\n      </thead>\n      <tbody>${linhas}</tbody>\n    </table>\n  </div>\n  <div style=\"background:#f1f3f4;padding:16px 32px;font-size:12px;color:#888\">\n    Radar Legislativo &bull; B&uacute;ssola P&uacute;blica &bull; Gerado automaticamente pelo pipeline ETL + OpenAI\n  </div>\n</div>\n</body></html>`;\n\nreturn [{ json: { subject: `Radar Legislativo: ${proposicoes.length} Alertas Criticos - ${new Date().toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'})}`, html } }];"
+      }
+    },
+    {
+      "id": "email-daily",
+      "name": "Enviar alerta diario Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1920, 240],
+      "parameters": {
+        "fromEmail": "radar@bussola-publica.com.br",
+        "toEmail": "SEU_EMAIL_DESTINO",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "CONFIGURE_SMTP_CREDENTIAL",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
       "id": "94f3c78f-7d01-431f-a3c6-b75c99b7205f",
       "name": "Agendar resumo semanal Seg 08h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
-      "position": [
-        240,
-        540
-      ],
+      "position": [240, 580],
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "weeks",
               "weeksInterval": 1,
-              "triggerAtDay": [
-                1
-              ],
+              "triggerAtDay": [1],
               "triggerAtHour": 8,
               "triggerAtMinute": 0
             }
@@ -150,10 +180,7 @@
       "name": "Consultar Top 5 semanal (7d)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
-      "position": [
-        520,
-        540
-      ],
+      "position": [520, 580],
       "parameters": {
         "resource": "database",
         "operation": "executeQuery",
@@ -170,14 +197,32 @@
       }
     },
     {
+      "id": "if-weekly-has-results",
+      "name": "Tem proposicoes esta semana?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [800, 580],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-weekly",
+              "leftValue": "={{ $items().length }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
       "id": "8b80eb04-e478-4daf-ac5a-65a018ff2aab",
       "name": "Agregar Top 5 semanal",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
-      "position": [
-        800,
-        540
-      ],
+      "position": [1080, 520],
       "parameters": {
         "aggregate": "aggregateAllItemData",
         "destinationFieldName": "top5",
@@ -189,10 +234,7 @@
       "name": "Enviar resumo semanal Telegram",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
-      "position": [
-        1080,
-        540
-      ],
+      "position": [1360, 440],
       "parameters": {
         "resource": "message",
         "operation": "sendMessage",
@@ -215,99 +257,99 @@
       }
     },
     {
+      "id": "code-weekly-html",
+      "name": "Montar HTML digest semanal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 620],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const top5 = $('Agregar Top 5 semanal').item.json.top5 || [];\nconst semana = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day:'2-digit', month:'2-digit', year:'numeric' });\n\nconst linhas = top5.map((p, idx) => {\n  const resumo = (p.resumo_executivo || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const sim = Number(p.similaridade_tema || 0).toFixed(3);\n  const dataApres = p.data_apresentacao ? new Date(p.data_apresentacao).toLocaleDateString('pt-BR') : '-';\n  const link = p.uri ? `<a href=\"${p.uri}\" style=\"color:#1a73e8\">Ver proposi&ccedil;&atilde;o</a>` : '';\n  const badge = idx === 0 ? ' style=\"background:#1a237e;color:#fff\"' : ' style=\"background:#e8f0fe;color:#1a73e8\"';\n  return `\n    <tr style=\"border-bottom:1px solid #e0e0e0\">\n      <td style=\"padding:12px 8px;text-align:center;font-size:20px;font-weight:700;color:#1a237e\">${idx + 1}</td>\n      <td style=\"padding:12px 8px;font-weight:700;white-space:nowrap\">${p.sigla_tipo} ${p.numero}/${p.ano}<br><small style=\"color:#888;font-weight:400\">${dataApres}</small></td>\n      <td style=\"padding:12px 8px\"><span${badge};border-radius:4px;padding:2px 8px;font-size:12px\">${p.tema_ia}</span></td>\n      <td style=\"padding:12px 8px;color:#555;font-size:13px\">${resumo}</td>\n      <td style=\"padding:12px 8px;text-align:center;font-size:12px\">${sim}<br>${link}</td>\n    </tr>`;\n}).join('');\n\nconst html = `<!DOCTYPE html>\n<html lang=\"pt-BR\">\n<head><meta charset=\"UTF-8\"><title>Radar Legislativo - Digest Semanal</title></head>\n<body style=\"font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px\">\n<div style=\"max-width:860px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1)\">\n  <div style=\"background:#1a237e;color:#fff;padding:28px 36px\">\n    <h1 style=\"margin:0;font-size:24px\">Radar Legislativo</h1>\n    <p style=\"margin:6px 0 0;opacity:.85;font-size:15px\">Digest Semanal &bull; Top 5 Proposi&ccedil;&otilde;es &bull; Semana de ${semana}</p>\n  </div>\n  <div style=\"padding:28px 36px\">\n    <p style=\"color:#555;margin-top:0\">As <strong>${top5.length}</strong> proposi&ccedil;&otilde;es de maior relev&acirc;ncia legislativa desta semana, classificadas pelo pipeline de Intelig&ecirc;ncia Artificial do Radar Legislativo:</p>\n    <table width=\"100%\" style=\"border-collapse:collapse;font-size:14px\">\n      <thead>\n        <tr style=\"background:#1a237e;color:#fff\">\n          <th style=\"padding:10px 8px\">#</th>\n          <th style=\"padding:10px 8px;text-align:left\">Proposi&ccedil;&atilde;o</th>\n          <th style=\"padding:10px 8px;text-align:left\">Tema IA</th>\n          <th style=\"padding:10px 8px;text-align:left\">Resumo Executivo</th>\n          <th style=\"padding:10px 8px;text-align:center\">Sim. / Link</th>\n        </tr>\n      </thead>\n      <tbody>${linhas}</tbody>\n    </table>\n  </div>\n  <div style=\"background:#1a237e;padding:18px 36px;font-size:12px;color:rgba(255,255,255,.7);display:flex;justify-content:space-between\">\n    <span>Radar Legislativo &bull; B&uacute;ssola P&uacute;blica</span>\n    <span>Pipeline ETL + OpenAI &bull; API Dados Abertos C&acirc;mara dos Deputados</span>\n  </div>\n</div>\n</body></html>`;\n\nreturn [{ json: { subject: `Radar Legislativo: Digest Semanal Top 5 - ${semana}`, html } }];"
+      }
+    },
+    {
+      "id": "email-weekly",
+      "name": "Enviar digest semanal Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1640, 620],
+      "parameters": {
+        "fromEmail": "radar@bussola-publica.com.br",
+        "toEmail": "SEU_EMAIL_DESTINO",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}"
+      },
+      "credentials": {
+        "smtp": {
+          "id": "CONFIGURE_SMTP_CREDENTIAL",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
       "id": "dfdaa0eb-fa86-4533-b122-1887451aef5d",
-      "name": "Sticky Note 1a8cad75",
+      "name": "Sticky Note descricao workflow",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [
-        240,
-        20
-      ],
+      "position": [240, 20],
       "parameters": {
-        "content": "## Radar Legislativo (Bussola Publica)\n- **06h00 Diario:** Dispara `POST http://127.0.0.1:8085/run-pipeline` (ETL + Gemini) e envia alerta no Telegram se houver temas criticos nas ultimas 24h.\n- **Segunda 08h00:** Consulta Top 5 proposicoes dos ultimos 7 dias no Supabase e envia digest semanal.",
+        "content": "## Radar Legislativo (Bussola Publica) — v2 (OpenAI)\n- **06h00 Diario:** Dispara `POST http://127.0.0.1:8085/run-pipeline` (ETL + OpenAI embeddings), consulta temas criticos (24h) e envia alerta no Telegram + e-mail HTML se houver resultados.\n- **Segunda 08h00:** Consulta Top 5 proposicoes dos ultimos 7 dias no Supabase e envia digest semanal no Telegram + e-mail HTML.\n- **Guards:** Se nao houver resultados (IF node), os nos de notificacao sao ignorados automaticamente.\n- **Credenciais a configurar no n8n:** `Postgres account`, `Telegram account`, `SMTP account`.",
         "color": 4,
-        "width": 620,
-        "height": 140
+        "width": 740,
+        "height": 160
       }
     }
   ],
   "connections": {
     "Agendar pipeline diario 06h": {
-      "main": [
-        [
-          {
-            "node": "Executar pipeline Python (8085)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Executar pipeline Python (8085)", "type": "main", "index": 0 }]]
     },
     "Executar pipeline Python (8085)": {
-      "main": [
-        [
-          {
-            "node": "Consultar proposicoes criticas 24h",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Consultar proposicoes criticas 24h", "type": "main", "index": 0 }]]
     },
     "Consultar proposicoes criticas 24h": {
+      "main": [[{ "node": "Tem alertas criticos?", "type": "main", "index": 0 }]]
+    },
+    "Tem alertas criticos?": {
       "main": [
-        [
-          {
-            "node": "Agregar alertas criticos",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Agregar alertas criticos", "type": "main", "index": 0 }],
+        []
       ]
     },
     "Agregar alertas criticos": {
       "main": [
         [
-          {
-            "node": "Enviar alerta diario Telegram",
-            "type": "main",
-            "index": 0
-          }
+          { "node": "Enviar alerta diario Telegram", "type": "main", "index": 0 },
+          { "node": "Montar HTML alerta diario", "type": "main", "index": 0 }
         ]
       ]
+    },
+    "Montar HTML alerta diario": {
+      "main": [[{ "node": "Enviar alerta diario Email", "type": "main", "index": 0 }]]
     },
     "Agendar resumo semanal Seg 08h": {
-      "main": [
-        [
-          {
-            "node": "Consultar Top 5 semanal (7d)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
+      "main": [[{ "node": "Consultar Top 5 semanal (7d)", "type": "main", "index": 0 }]]
     },
     "Consultar Top 5 semanal (7d)": {
+      "main": [[{ "node": "Tem proposicoes esta semana?", "type": "main", "index": 0 }]]
+    },
+    "Tem proposicoes esta semana?": {
       "main": [
-        [
-          {
-            "node": "Agregar Top 5 semanal",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Agregar Top 5 semanal", "type": "main", "index": 0 }],
+        []
       ]
     },
     "Agregar Top 5 semanal": {
       "main": [
         [
-          {
-            "node": "Enviar resumo semanal Telegram",
-            "type": "main",
-            "index": 0
-          }
+          { "node": "Enviar resumo semanal Telegram", "type": "main", "index": 0 },
+          { "node": "Montar HTML digest semanal", "type": "main", "index": 0 }
         ]
       ]
+    },
+    "Montar HTML digest semanal": {
+      "main": [[{ "node": "Enviar digest semanal Email", "type": "main", "index": 0 }]]
     }
   },
   "settings": {
