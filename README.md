@@ -143,8 +143,19 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 ### Canvas do Workflow Publicado (`Pbtgkim2DNO5Hgc0`)
 ![Canvas do Workflow n8n](./docs/prints/n8n_canvas.png)
 
-### Execução Diária (`ID#4`, Runner 8085 + Supabase + OpenAI + 10 Alertas Críticos) e Semanal (`ID#3`, Top 5)
-| Execução Diária (`3m 51.875s`) | Execução Semanal Top 5 (`1.558s`) |
+### Execuções Validadas ao Vivo
+
+O registro completo das execuções, extraído da API REST da própria instância (`GET /api/v1/executions/{id}`), está em **[docs/evidencias_execucao.md](./docs/evidencias_execucao.md)**, com o status nó a nó e os comprovantes de entrega. Resumo:
+
+| Execução | Fluxo | Resultado | Comprovante |
+|---|---|---|---|
+| `ID#57` | Boletim diário por e-mail | `success` em `15,0s` | `messageId` do relay Brevo |
+| `ID#62` | Alerta diário de temas críticos | `success` em `14,3s` | `message_id 20` no Telegram |
+| `ID#63` | Top 5 semanal | `success` em `1,2s` | `message_id 21` no Telegram, 5 itens |
+
+### Capturas de Tela da Interface
+
+| Execução Diária | Execução Semanal Top 5 |
 |---|---|
 | ![Execucao Diaria n8n](./docs/prints/n8n_execucao_diaria.png) | ![Execucao Semanal n8n](./docs/prints/n8n_execucao_semanal.png) |
 
