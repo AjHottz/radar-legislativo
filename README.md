@@ -157,19 +157,20 @@ Renderização do HTML exatamente como gerado pelo nó `Gerar HTML relatorio dia
 
 ### Execuções Validadas ao Vivo
 
-O registro completo das execuções, extraído da API REST da própria instância (`GET /api/v1/executions/{id}`), está em **[docs/evidencias_execucao.md](./docs/evidencias_execucao.md)**, com o status nó a nó e os comprovantes de entrega. Resumo:
+Cada ramo entrega pelos **dois canais numa única execução**: alerta no Telegram e boletim HTML por e-mail. O registro nó a nó, extraído da API REST da própria instância (`GET /api/v1/executions/{id}`), está em **[docs/evidencias_execucao.md](./docs/evidencias_execucao.md)**.
 
-| Execução | Fluxo | Resultado | Comprovante |
+| Execução | Fluxo | Resultado | Comprovantes de entrega |
 |---|---|---|---|
-| `ID#57` | Boletim diário por e-mail | `success` em `15,0s` | `messageId` do relay Brevo |
-| `ID#62` | Alerta diário de temas críticos | `success` em `14,3s` | `message_id 20` no Telegram |
-| `ID#63` | Top 5 semanal | `success` em `1,2s` | `message_id 21` no Telegram, 5 itens |
+| `ID#68` | Pipeline diário completo (8 nós) | `success` em `17,6s` | Telegram `message_id 25` + `messageId` do relay Brevo |
+| `ID#67` | Consolidação semanal (7 nós) | `success` em `3,9s` | Telegram `message_id 24` + `messageId` do relay Brevo, com os `5` itens do Top 5 |
 
-### Capturas de Tela da Interface
+### Execução Diária (`ID#68`): ETL, camada de IA, alerta crítico e boletim por e-mail
+![Execucao diaria no n8n](./docs/prints/n8n_execucao_diaria.png)
 
-| Execução Diária | Execução Semanal Top 5 |
-|---|---|
-| ![Execucao Diaria n8n](./docs/prints/n8n_execucao_diaria.png) | ![Execucao Semanal n8n](./docs/prints/n8n_execucao_semanal.png) |
+### Execução Semanal (`ID#67`): Top 5 da semana no Telegram e boletim por e-mail
+Repare no contador `5 items` saindo de `Consultar Top 5 semanal (7d)`: é a seleção exigida pelo RF-05, já priorizando matéria substantiva.
+
+![Execucao semanal no n8n](./docs/prints/n8n_execucao_semanal.png)
 
 ### Mensagens Recebidas em Tempo Real no Telegram (`@radar_legislativo_22005bot`)
 ![Alertas no Telegram](./docs/prints/telegram_alertas.jpg)
