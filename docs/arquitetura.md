@@ -7,9 +7,9 @@ flowchart LR
     API["API Camara v2\n(/partidos, /deputados,\n/proposicoes, /votacoes,\n/deputados/{id}/despesas)"]
     EXT["Extracao Python\n(src/extract.py)\nPaginacao while + retry/backoff"]
     RAW["Camada Raw Local\n(data/raw/<entidade>/*.json)"]
-    TRF["Transformacao & QA\n(src/transform.py)\nPandas + quarentena negativos"]
+    TRF["Transformacao & QA\n(src/transform.py)\nPandas + normalizacao de sinal\n+ quarentena de creditos reais"]
     SUPA[("Supabase PostgreSQL\n+ pgvector\nStar Schema (5 tabelas + log)")]
-    IA["Camada de IA\n(src/ai_enrichment.py)\ngemini-embedding-001 (1536d)\n+ cosseno + gemini-3.5-flash-lite"]
+    IA["Camada de IA\n(src/ai_enrichment.py)\ntext-embedding-3-small (1536d)\n+ cosseno + gpt-4o-mini"]
     N8N["Orquestracao n8n\nCron 06h00 + Runner 8085\n+ Alerta Critico + Top 5 Semanal"]
     TG["Telegram Bot API\n(Consultores e Clientes)"]
 
@@ -75,6 +75,7 @@ erDiagram
         numeric valor_documento
         numeric valor_liquido
         int parcela
+        boolean sinal_corrigido
     }
 
     dim_deputados ||--o{ fato_despesas : "possui"
