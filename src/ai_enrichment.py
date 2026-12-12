@@ -302,8 +302,15 @@ def run_ai_enrichment(
     settings: Settings
     , limit: int = 10
     , skip_summary: bool = False
+    , worker_id: int = 0
+    , worker_total: int = 1
 ) -> dict[str, Any]:
-    """Classifica proposicoes pendentes (tema_ia IS NULL) e gera resumos executivos."""
+    """Classifica proposicoes pendentes (tema_ia IS NULL) e gera resumos executivos.
+
+    worker_id / worker_total: particionamento por modulo de id_proposicao para
+    execucao paralela sem sobreposicao. Ex: worker_id=0, worker_total=2 processa
+    IDs pares; worker_id=1, worker_total=2 processa IDs impares.
+    """
     settings.validate_database()
     provider = settings.validate_ai()
 
@@ -321,12 +328,13 @@ def run_ai_enrichment(
 
         primary_sql = ", ".join(f"'{t}'" for t in PRIMARY_BILL_TYPES)
         secondary_sql = ", ".join(f"'{t}'" for t in SECONDARY_SUBSTANTIVE_TYPES)
+        worker_filter = "" if worker_total <= 1 else f"AND id_proposicao % {worker_total} = {worker_id} "
         with engine.connect() as conn:
             rows = conn.execute(
                 text(
                     "SELECT id_proposicao, sigla_tipo, numero, ano, ementa "
                     "FROM fato_proposicoes "
-                    "WHERE tema_ia IS NULL "
+                    f"WHERE tema_ia IS NULL {worker_filter}"
                     "ORDER BY CASE "
                     f"  WHEN sigla_tipo IN ({primary_sql}) THEN 0 "
                     f"  WHEN sigla_tipo IN ({secondary_sql}) THEN 1 "

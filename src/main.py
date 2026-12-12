@@ -36,6 +36,8 @@ def parse_args() -> argparse.Namespace:
         , action="store_true"
         , help="Pula a etapa de IA (util antes de configurar OPENAI_API_KEY)"
     )
+    parser.add_argument("--worker-id", type=int, default=0, help="ID do worker para execucao paralela (0-based)")
+    parser.add_argument("--worker-total", type=int, default=1, help="Total de workers paralelos (1 = sem particao)")
     return parser.parse_args()
 
 
@@ -74,7 +76,12 @@ def main() -> int:
                 , "motivo": "Chave de IA (GEMINI_API_KEY ou OPENAI_API_KEY) pendente no .env"
             }
         else:
-            output["ai"] = run_ai_enrichment(settings=settings, limit=limit)
+            output["ai"] = run_ai_enrichment(
+                settings=settings
+                , limit=limit
+                , worker_id=args.worker_id
+                , worker_total=args.worker_total
+            )
 
     print(json.dumps(output, ensure_ascii=False, indent=2, default=str))
     return 0
