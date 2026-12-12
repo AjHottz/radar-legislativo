@@ -1,7 +1,9 @@
 {
   "name": "Monitorar Radar Legislativo (Telegram e Relatorio HTML)",
+  "description": "Executa o pipeline diario (ETL + camada de IA OpenAI) do Radar Legislativo via runner Python local, envia alertas no Telegram e dispara relatorios executivos em HTML via Brevo.",
   "nodes": [
     {
+      "id": "0c067893-fccd-471d-ba7a-115ac2b8ba80",
       "name": "Agendar pipeline diario 06h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
@@ -20,8 +22,8 @@
       }
     },
     {
+      "id": "9296e2e6-9d98-4daf-9b8e-67056c2809f7",
       "name": "Executar pipeline Python (8085)",
-      "disabled": true,
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "retryOnFail": true,
@@ -38,11 +40,12 @@
         "specifyBody": "json",
         "jsonBody": "{\"step\": \"all\", \"days\": 2, \"limit\": 1000, \"skip_ai\": false, \"ai_provider\": \"openai\"}",
         "options": {
-          "timeout": 300000
+          "timeout": 1800000
         }
       }
     },
     {
+      "id": "d62794b0-19ab-4a86-bb82-d2a76c940c34",
       "name": "Consultar proposicoes criticas 24h",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -56,7 +59,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , TO_CHAR(data_apresentacao AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS data_br\n  , uri\nFROM public.fato_proposicoes\nWHERE (\n    tema_ia ILIKE '%Tecnolog%'\n    OR tema_ia ILIKE '%Tribut%'\n    OR tema_ia ILIKE '%Econom%'\n    OR tema_ia ILIKE '%Regulac%'\n    OR tema_ia ILIKE '%Regula%'\n  )\n  AND resumo_executivo IS NOT NULL\n  AND processado_ia_em >= NOW() - INTERVAL '24 hours'\nORDER BY similaridade_tema DESC NULLS LAST\nLIMIT 10;",
+        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , TO_CHAR(data_apresentacao AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY') AS data_br\n  , uri\nFROM public.fato_proposicoes\nWHERE (\n    tema_ia ILIKE '%Tecnolog%'\n    OR tema_ia ILIKE '%Tribut%'\n    OR tema_ia ILIKE '%Econom%'\n    OR tema_ia ILIKE '%Regulac%'\n    OR tema_ia ILIKE '%Regula%'\n  )\n  AND resumo_executivo IS NOT NULL\n  AND processado_ia_em >= NOW() - INTERVAL '24 hours'\nORDER BY CASE\n    WHEN sigla_tipo IN ('PL', 'PLP', 'PEC', 'MPV') THEN 0\n    WHEN sigla_tipo IN ('PDL', 'PDC', 'PLV') THEN 1\n    WHEN sigla_tipo IN ('RIC', 'INC') THEN 2\n    ELSE 3\n  END\n  , similaridade_tema DESC NULLS LAST\nLIMIT 10;",
         "options": {}
       },
       "credentials": {
@@ -67,6 +70,7 @@
       }
     },
     {
+      "id": "9dc1025e-aa80-4997-8774-ba5942a4edfb",
       "name": "Agregar alertas criticos",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
@@ -81,6 +85,7 @@
       }
     },
     {
+      "id": "43423c9a-ae7b-408c-9c83-dce811f533de",
       "name": "Enviar alerta diario Telegram",
       "webhookId": "4982f830-53c6-4eb4-a840-b3d322ac7431",
       "type": "n8n-nodes-base.telegram",
@@ -109,6 +114,7 @@
       }
     },
     {
+      "id": "94f3c78f-7d01-431f-a3c6-b75c99b7205f",
       "name": "Agendar resumo semanal Seg 08h",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.4,
@@ -131,6 +137,7 @@
       }
     },
     {
+      "id": "f6ac9ee2-0336-4a93-ac9d-2c9bfe1e2497",
       "name": "Consultar Top 5 semanal (7d)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -143,7 +150,7 @@
       ],
       "parameters": {
         "operation": "executeQuery",
-        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , data_apresentacao\n  , uri\nFROM public.fato_proposicoes\nWHERE tema_ia IS NOT NULL\n  AND resumo_executivo IS NOT NULL\n  AND data_apresentacao >= NOW() - INTERVAL '7 days'\nORDER BY similaridade_tema DESC NULLS LAST\nLIMIT 5;",
+        "query": "SELECT id_proposicao\n  , sigla_tipo\n  , numero\n  , ano\n  , tema_ia\n  , similaridade_tema\n  , COALESCE(resumo_executivo, ementa) AS resumo_executivo\n  , data_apresentacao\n  , uri\nFROM public.fato_proposicoes\nWHERE tema_ia IS NOT NULL\n  AND resumo_executivo IS NOT NULL\n  AND data_apresentacao >= NOW() - INTERVAL '7 days'\nORDER BY CASE\n    WHEN sigla_tipo IN ('PL', 'PLP', 'PEC', 'MPV') THEN 0\n    WHEN sigla_tipo IN ('PDL', 'PDC', 'PLV') THEN 1\n    WHEN sigla_tipo IN ('RIC', 'INC') THEN 2\n    ELSE 3\n  END\n  , similaridade_tema DESC NULLS LAST\nLIMIT 5;",
         "options": {}
       },
       "credentials": {
@@ -154,6 +161,7 @@
       }
     },
     {
+      "id": "8b80eb04-e478-4daf-ac5a-65a018ff2aab",
       "name": "Agregar Top 5 semanal",
       "type": "n8n-nodes-base.aggregate",
       "typeVersion": 1,
@@ -168,6 +176,7 @@
       }
     },
     {
+      "id": "4f81f3a4-7061-4bf6-bf8d-8aeb1cf85fef",
       "name": "Enviar resumo semanal Telegram",
       "webhookId": "23d7b19a-c86b-4d89-a439-7bddea0ba9dc",
       "type": "n8n-nodes-base.telegram",
@@ -196,6 +205,7 @@
       }
     },
     {
+      "id": "dfdaa0eb-fa86-4533-b122-1887451aef5d",
       "name": "Sticky Note 1a8cad75",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -211,6 +221,7 @@
       }
     },
     {
+      "id": "700c36eb-3630-4b04-a67d-13eaefaa3467",
       "name": "Consultar dados relatorio diario",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -235,6 +246,7 @@
       }
     },
     {
+      "id": "dede139c-a58b-4356-86e0-c4cdcdeca6d0",
       "name": "Gerar HTML relatorio diario",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -247,6 +259,7 @@
       }
     },
     {
+      "id": "e1988331-3559-4be5-80e6-f035994ba713",
       "name": "Enviar relatorio diario Brevo",
       "type": "n8n-nodes-base.sendInBlue",
       "typeVersion": 1.1,
@@ -274,6 +287,7 @@
       }
     },
     {
+      "id": "7424fc8e-89ec-465a-badd-0096677c3df5",
       "name": "Consultar dados relatorio semanal",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
@@ -297,6 +311,7 @@
       }
     },
     {
+      "id": "43bb23bc-2776-454e-aabc-e6757f166360",
       "name": "Gerar HTML relatorio semanal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -309,6 +324,7 @@
       }
     },
     {
+      "id": "718b1a22-437d-486f-840c-9cce463b3d0b",
       "name": "Enviar relatorio semanal Brevo",
       "type": "n8n-nodes-base.sendInBlue",
       "typeVersion": 1.1,
@@ -469,6 +485,48 @@
       ]
     }
   },
+  "nodeGroups": [
+    {
+      "id": "39f34c0f-93d7-41d2-9e71-2f1051aa15df",
+      "name": "Alertas criticos diarios (Telegram)",
+      "description": "Consulta temas criticos das ultimas 24h no Supabase e notifica no Telegram.",
+      "nodeIds": [
+        "d62794b0-19ab-4a86-bb82-d2a76c940c34",
+        "9dc1025e-aa80-4997-8774-ba5942a4edfb",
+        "43423c9a-ae7b-408c-9c83-dce811f533de"
+      ]
+    },
+    {
+      "id": "8696807a-9032-4b0f-ad44-94b00f79e121",
+      "name": "Relatorio HTML diario (Brevo)",
+      "description": "Agrega KPIs, temas, IA e despesas do Supabase, renderiza HTML e envia por e-mail via Brevo.",
+      "nodeIds": [
+        "700c36eb-3630-4b04-a67d-13eaefaa3467",
+        "dede139c-a58b-4356-86e0-c4cdcdeca6d0",
+        "e1988331-3559-4be5-80e6-f035994ba713"
+      ]
+    },
+    {
+      "id": "56d3c463-8dd1-4ae1-8368-a05917b1e62e",
+      "name": "Resumo semanal Top 5 (Telegram)",
+      "description": "Consulta Top 5 proposicoes dos ultimos 7 dias no Supabase e envia resumo no Telegram.",
+      "nodeIds": [
+        "f6ac9ee2-0336-4a93-ac9d-2c9bfe1e2497",
+        "8b80eb04-e478-4daf-ac5a-65a018ff2aab",
+        "4f81f3a4-7061-4bf6-bf8d-8aeb1cf85fef"
+      ]
+    },
+    {
+      "id": "7da3888b-2be7-43db-bad6-ac381f2b0ddd",
+      "name": "Relatorio HTML semanal (Brevo)",
+      "description": "Gera o boletim executivo semanal completo em HTML e envia via Brevo API.",
+      "nodeIds": [
+        "7424fc8e-89ec-465a-badd-0096677c3df5",
+        "43bb23bc-2776-454e-aabc-e6757f166360",
+        "718b1a22-437d-486f-840c-9cce463b3d0b"
+      ]
+    }
+  ],
   "settings": {
     "executionOrder": "v1",
     "availableInMCP": true,

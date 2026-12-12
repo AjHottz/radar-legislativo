@@ -82,7 +82,10 @@ class PipelineWebhookHandler(BaseHTTPRequestHandler):
             , cwd=str(PROJECT_ROOT)
             , capture_output=True
             , text=True
-            , timeout=600
+            # O lote diario de IA e sequencial (~1,1s por proposicao). Em dia de
+            # pauta cheia na Camara sao 800+ proposicoes novas, o que passa de
+            # 15 minutos. O teto fica em 1h para nao matar a execucao no meio.
+            , timeout=3600
             , env=env
         )
         status = 200 if proc.returncode == 0 else 500

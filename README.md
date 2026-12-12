@@ -42,8 +42,9 @@ API Camara v2 (/partidos, /deputados, /proposicoes, /votacoes, /despesas)
    |
    v
 [Camada de IA - src/ai_enrichment.py]
-   - Caminho A: gemini-embedding-001 (1536d L2) ou text-embedding-3-small + cosseno (10 temas em cache)
-   - Caminho B: gemini-3.5-flash-lite (ou gpt-4o-mini) para resumo executivo (max 3 linhas)
+   - Caminho A: text-embedding-3-small (1536d) + cosseno contra 10 temas em cache
+   - Caminho B: gpt-4o-mini para resumo executivo (max 3 linhas)
+   - Provedor alternativo Gemini Free Tier disponivel via AI_PROVIDER=gemini
    |
    v
 [Orquestracao n8n - n8n/radar_legislativo_workflow.json + src/webhook_runner.py]
@@ -65,9 +66,9 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 |---|---|---|---|---|
 | `dim_partidos` | Dimensão | `id_partido` (`INTEGER`) | Referência lógica por `dim_deputados.id_partido` | `21` |
 | `dim_deputados` | Dimensão | `id_deputado` (`INTEGER`) | Pai de `fato_despesas` (`FK id_deputado -> dim_deputados.id_deputado`) | `513` (27 UFs) |
-| `fato_proposicoes` | Fato | `id_proposicao` (`BIGINT`) | Referenciada logicamente por `fato_votacoes.id_proposicao` | `9.677` (100% com tema e resumo de IA) |
-| `fato_votacoes` | Fato | `id_votacao` (`VARCHAR(100)`) | Referência lógica indexada `id_proposicao` (sem FK bloqueante) | `2.478` |
-| `fato_despesas` | Fato | `id_despesa` (`BIGSERIAL`) | `FK id_deputado -> dim_deputados(id_deputado)` + `UNIQUE uq_despesa_doc` | `9.952` (`505` deputados, `R$ 15,46 mi`) |
+| `fato_proposicoes` | Fato | `id_proposicao` (`BIGINT`) | Referenciada logicamente por `fato_votacoes.id_proposicao` | `11.664` (100% com tema e resumo de IA) |
+| `fato_votacoes` | Fato | `id_votacao` (`VARCHAR(100)`) | Referência lógica indexada `id_proposicao` (sem FK bloqueante) | `2.905` |
+| `fato_despesas` | Fato | `id_despesa` (`BIGSERIAL`) | `FK id_deputado -> dim_deputados(id_deputado)` + `UNIQUE uq_despesa_doc` | `26.633` (`512` deputados, `R$ 44,24 mi`) |
 | `log_execucoes_pipeline` | Governança | `id_execucao` (`BIGSERIAL`) | Auditoria de tokens e custo por execução de ETL e IA | custo medido acumulado em `custo_estimado_usd` |
 
 ### Detalhamento das Colunas por Tabela
@@ -76,7 +77,8 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 - **`dim_deputados`:** `id_deputado` (PK), `nome`, `id_partido`, `sigla_partido`, `sigla_uf`, `email`, `url_foto`, `id_legislatura`, `uri`, `atualizado_em` (índices em `sigla_partido` e `sigla_uf`).
 - **`fato_proposicoes`:** `id_proposicao` (PK), `sigla_tipo`, `cod_tipo`, `numero`, `ano`, `ementa`, `data_apresentacao`, `uri`, `tema_ia`, `similaridade_tema` (`NUMERIC(6,4)`), `resumo_executivo`, `embedding` (`VECTOR(1536)`), `processado_ia_em`, `atualizado_em` (índices em `data_apresentacao DESC` e `tema_ia`).
 - **`fato_votacoes`:** `id_votacao` (PK), `id_proposicao`, `proposicao_objeto`, `uri_proposicao_objeto`, `data_votacao`, `data_hora_registro`, `sigla_orgao`, `descricao`, `aprovacao`, `uri`, `atualizado_em` (índices em `data_hora_registro DESC` e `id_proposicao`).
-- **`fato_despesas`:** `id_despesa` (PK), `id_deputado` (FK -> `dim_deputados`), `ano`, `mes`, `tipo_despesa`, `tipo_documento`, `cod_documento`, `num_documento`, `data_documento`, `nome_fornecedor`, `cnpj_cpf_fornecedor`, `valor_documento` (`CHECK >= 0`), `valor_liquido` (`CHECK >= 0`), `valor_glosa` (`CHECK >= 0`), `parcela`, `url_documento`, `atualizado_em` + `UNIQUE (id_deputado, cod_documento, num_documento, parcela, valor_liquido)`.
+- **`fato_despesas`:** `id_despesa` (PK), `id_deputado` (FK -> `dim_deputados`), `ano`, `mes`, `tipo_despesa`, `tipo_documento`, `cod_documento`, `num_documento`, `data_documento`, `nome_fornecedor`, `cnpj_cpf_fornecedor`, `valor_documento` (`CHECK >= 0`), `valor_liquido` (`CHECK >= 0`), `valor_glosa` (`CHECK >= 0`), `parcela`, `url_documento`, `sinal_corrigido` (`BOOLEAN`), `atualizado_em` + `UNIQUE (id_deputado, cod_documento, num_documento, parcela, valor_liquido)`.
+  - `sinal_corrigido = TRUE` marca a linha cujo `valorLiquido` veio invertido da API e foi normalizado pelo pipeline (ver seção 4, item 6). A marca permite auditar quanto da base dependeu da correção: `SELECT sinal_corrigido, COUNT(*), SUM(valor_liquido) FROM fato_despesas GROUP BY 1`.
 - **`log_execucoes_pipeline`:** `id_execucao` (PK), `etapa`, `janela_dias`, `registros_lidos`, `registros_rejeitados`, `registros_carregados`, `tokens_ia`, `custo_estimado_usd`, `status`, `detalhes` (`JSONB`), `executado_em`.
 
 ---
@@ -94,9 +96,9 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 5. **Por que preservar proposições com `ano = 0`:**
    - Emendas e substitutivos (`SBT`, `EMC`, `PRL`) retornam `ano = 0` na API oficial; descartá-los perderia movimentação relevante.
 6. **Descoberta: a API inverte o sinal de `valorLiquido` na maioria das despesas CEAP (`src/transform.py`):**
-   - Em `8.068` dos `8.189` registros coletados, `valorDocumento` vem positivo e `valorLiquido` vem com o mesmo módulo, porém negativo. Aplicar a regra ingênua "rejeitar `valorLiquido < 0`" descartava **98,5% da base de despesas**, reduzindo `fato_despesas` a `121` linhas e inviabilizando qualquer análise de CEAP.
-   - Tratamento adotado: validamos a identidade contábil `|valorLiquido| == valorDocumento - valorGlosa`. Ela se confirma em `8.064` registros, que têm o sinal normalizado e ficam marcados em `sinal_corrigido` para auditoria. Os `4` registros restantes têm `valorDocumento` também negativo (créditos reais) e seguem rejeitados e em quarentena (`data/cache/quarantine_despesas_*.json`), atendendo ao RF-03 pela via "sinalizar" em vez de "descartar".
-   - Impacto: `fato_despesas` passou de `1.888` para `9.952` linhas, cobrindo `505` deputados e `R$ 15,46 mi` auditáveis.
+   - Em `24.730` dos `26.896` registros coletados na janela de 46 dias, `valorDocumento` vem positivo e `valorLiquido` vem com o mesmo módulo, porém negativo. Aplicar a regra ingênua "rejeitar `valorLiquido < 0`" descartava **98,5% da base de despesas**, reduzindo `fato_despesas` a uma fracao da base e inviabilizando qualquer análise de CEAP.
+   - Tratamento adotado: validamos a identidade contábil `|valorLiquido| == valorDocumento - valorGlosa`. Ela se confirma em `24.455` registros, que têm o sinal normalizado e ficam marcados em `sinal_corrigido` para auditoria. Os `276` registros restantes têm `valorDocumento` também negativo (créditos reais) e seguem rejeitados e em quarentena (`data/cache/quarantine_despesas_*.json`), atendendo ao RF-03 pela via "sinalizar" em vez de "descartar".
+   - Impacto: `fato_despesas` passou de `1.888` para `26.633` linhas, com `24.454` sinais normalizados, cobrindo `512` deputados e `R$ 44,24 mi` auditáveis.
 7. **Descoberta: a API trunca qualquer consulta em 2.000 registros (`src/extract.py`):**
    - A consulta de `/proposicoes` por janela única retornava exatamente `2.000` itens, cobrindo apenas os 4 dias mais recentes de uma janela de 7 (o corte é silencioso: não há erro nem sinalização nos `links`). Com `ordem=DESC`, os dias mais antigos da janela eram perdidos.
    - Tratamento adotado: a janela é fatiada em requisições de **um dia**, cada uma bem abaixo do teto, com deduplicação por `id` ao final e log de alerta caso algum dia isolado encoste nos 2.000. A mesma janela de 7 dias passou a retornar `2.253` proposições.
@@ -118,17 +120,24 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
   Tema classificado: {tema_ia}
   Ementa oficial: {ementa}
   ```
-- **Governança de Custos (medida, não estimada):** Seleção incremental apenas onde `tema_ia IS NULL` (priorizando `PL`, `PLP`, `PEC` e `MPV`), piloto obrigatório com `--limit 10` e auditoria em `log_execucoes_pipeline`, que grava tokens e custo a cada execução.
-  - **Piloto obrigatório (RF-04):** `python -m src.main --step ai --limit 10` processou 10 proposições. Medição do piloto: custo por proposição de `~US$ 0,000055` (`gpt-4o-mini` para o resumo e `text-embedding-3-small` para o vetor).
-  - **Projeção antes do lote completo:** `9.677 x US$ 0,000055 = ~US$ 0,53`, abaixo de US$ 1,00. Autorizado o processamento integral.
-  - **Realizado:** o valor acumulado real fica disponível em `SELECT SUM(custo_estimado_usd) FROM log_execucoes_pipeline` e é publicado automaticamente na síntese executiva do boletim, sem hardcode.
+- **Governança de Custos (medida em `log_execucoes_pipeline`, não estimada):** Seleção incremental apenas onde `tema_ia IS NULL` (priorizando `PL`, `PLP`, `PEC` e `MPV`). Toda execução grava tokens e custo, então os números abaixo são auditáveis no próprio banco com `SELECT id_execucao, etapa, registros_carregados, tokens_ia, custo_estimado_usd FROM log_execucoes_pipeline WHERE etapa LIKE 'ai_%' ORDER BY executado_em`.
+
+| Etapa | Execução | Proposições | Tokens | Custo medido |
+|---|---|---|---|---|
+| Piloto obrigatório (RF-04) | `id 4`, 27/11 | `10` | `2.313` | `US$ 0,00` (Gemini Free Tier) |
+| Piloto confirmatório | `id 5`, 27/11 | `10` | `3.287` | `US$ 0,00` (Gemini Free Tier) |
+| Primeiro lote OpenAI | `id 16`, 12/12 | `500` | `187.467` | `US$ 0,035406` |
+
+  - **Piloto em dois estágios:** o piloto de 10 itens exigido pelo RF-04 rodou no Gemini Free Tier, validando o fluxo (classificação, resumo e gravação) a custo zero antes de qualquer gasto. A troca para OpenAI veio depois, para cumprir a especificação de `text-embedding-3-small` do RF-04 e manter um espaço vetorial único na base.
+  - **Custo unitário medido e projeção:** o primeiro lote OpenAI (`id 16`) mediu `US$ 0,035406 / 500 = US$ 0,0000708` por proposição. A projeção para a base completa (`11.664 x 0,0000708`) dava `~US$ 0,83`, abaixo do limite de US$ 1,00 definido para a fase. Só então o lote integral foi processado.
+  - **Realizado:** o acumulado real sai de `SELECT SUM(custo_estimado_usd) FROM log_execucoes_pipeline` e é publicado automaticamente na síntese executiva do boletim diário, sem valor fixo em código.
   - **Throughput:** workers paralelos por partição de `id_proposicao % worker_total` via `--worker-id` / `--worker-total`, sem sobreposição e sem lock de banco.
 
 ---
 
 ## 6. Evidências do Banco (Supabase) e Automação (n8n + Telegram)
 
-### Data Warehouse no Supabase (`9.224` registros em `fato_proposicoes`, 100% enriquecidos com IA, RLS ativo e 6 tabelas)
+### Data Warehouse no Supabase (`11.664` registros em `fato_proposicoes`, 100% enriquecidos com IA, RLS ativo e 6 tabelas)
 ![Supabase Table Editor](./docs/prints/supabase_tabelas.png)
 
 ### Canvas do Workflow Publicado (`Pbtgkim2DNO5Hgc0`)
@@ -193,9 +202,9 @@ O Data Warehouse está ativo no projeto Supabase **`radar-legislativo`** (`https
   [Consultar `dim_deputados` (amostra 20)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_deputados?select=id_deputado,nome,sigla_partido,sigla_uf,email&order=nome.asc&limit=20&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
 - **Partidos (`21` registros):**
   [Consultar `dim_partidos`](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_partidos?select=id_partido,sigla,nome&order=sigla.asc&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
-- **Votações (`2.478` registros):**
+- **Votações (`2.905` registros):**
   [Consultar `fato_votacoes` (amostra 20)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/fato_votacoes?select=id_votacao,id_proposicao,proposicao_objeto,data_votacao,sigla_orgao,aprovacao&order=data_hora_registro.desc&limit=20&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
-- **Despesas CEAP válidas (`9.952` registros, `505` deputados):**
+- **Despesas CEAP válidas (`26.633` registros, `512` deputados):**
   [Consultar `fato_despesas` (amostra 20)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/fato_despesas?select=id_despesa,id_deputado,ano,mes,tipo_despesa,nome_fornecedor,valor_liquido&order=valor_liquido.desc&limit=20&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
 
 ### Consultas SQL para Validação ou BI (Power BI / Streamlit via Session Pooler `aws-0-sa-east-1.pooler.supabase.com:5432`)
@@ -244,4 +253,4 @@ LIMIT 15;
 - Workflow publicado e exportado (sanitizado) em [n8n/radar_legislativo_workflow.json](./n8n/radar_legislativo_workflow.json) com guia completo em [n8n/README.md](./n8n/README.md). O workflow conta com `16` nós: triggers de agenda (diário 06h e semanal segunda 08h), runner HTTP 8085, consultas Postgres, alertas Telegram e dois relatórios HTML gerados por Code nodes e enviados via Brevo (SendinBlue).
 - Runner HTTP local (stdlib) para acionamento pelo n8n: `python -m src.webhook_runner` (`GET /health`, `POST /run-pipeline`). Aceita parâmetros `step`, `days`, `limit`, `skip_ai` e `ai_provider` no body JSON.
 - **E-mail HTML executivo:** relatório diário com KPIs do Data Warehouse (proposições, classificações IA, votações, cota CEAP), Termômetro Temático (10 temas por embeddings), cards de proposições prioritárias com resumo executivo e Radar de Votações, enviado pelo Brevo a partir do nó `Gerar HTML relatorio diario` + `Enviar relatorio diario Brevo`.
-- Apresentação executiva (6 slides): roteiro em [docs/pitch_bussola_publica.md](./docs/pitch_bussola_publica.md) e deck final em [docs/pitch_bussola_publica.pdf](./docs/pitch_bussola_publica.pdf).
+- Apresentação executiva (6 slides): roteiro em [docs/pitch_bussola_publica.md](./docs/pitch_bussola_publica.md), cobrindo problema de negócio, solução técnica, resultados verificáveis, demonstração (prints do banco, do n8n e da entrega) e próximos passos. O deck visual exportado em PDF acompanha a entrega.

@@ -1,6 +1,6 @@
 # Pitch Executivo - Radar Legislativo (Bússola Pública)
 
-> Apresentação executiva em **6 slides** (versão final exportada em [docs/pitch_bussola_publica.pdf](./pitch_bussola_publica.pdf)).
+> Apresentação executiva em **6 slides**. Este arquivo é o roteiro; o deck visual final é exportado em PDF a partir da apresentação construída sobre este roteiro.
 
 ---
 
@@ -27,15 +27,15 @@
 ## Slide 3: Arquitetura e Modelagem Dimensional (Star Schema)
 - **Pipeline Modular em 5 Camadas ([docs/arquitetura.png](./arquitetura.png)):**
   1. **Extração Resiliente (`src/extract.py`):** Paginação `while`, backoff exponencial em HTTP 429/5xx, checkpoint retomável para 513 deputados e persistência obrigatória em `data/raw/`.
-  2. **Qualidade Pandas (`src/transform.py`):** Normalização, deduplicação por chave única, correção da inversão de sinal de `valorLiquido` da API (`8.064` registros normalizados com identidade contábil validada), quarentena dos créditos reais (`4` registros) e preservação de emendas `ano = 0`.
-  3. **Data Warehouse (Supabase):** `dim_partidos` (`21`), `dim_deputados` (`513` / 27 UFs), `fato_proposicoes` (`9.677`), `fato_votacoes` (`2.478`), `fato_despesas` (`9.952` válidas, `505` deputados, `R$ 15,46 mi`) e `log_execucoes_pipeline` (auditoria de tokens e custo), com carga idempotente (`ON CONFLICT DO UPDATE`).
+  2. **Qualidade Pandas (`src/transform.py`):** Normalização, deduplicação por chave única, correção da inversão de sinal de `valorLiquido` da API (`24.454` registros normalizados com identidade contábil validada), quarentena dos créditos reais (`276` registros) e preservação de emendas `ano = 0`.
+  3. **Data Warehouse (Supabase):** `dim_partidos` (`21`), `dim_deputados` (`513` / 27 UFs), `fato_proposicoes` (`11.664`), `fato_votacoes` (`2.905`), `fato_despesas` (`26.633` válidas, `512` deputados, `R$ 44,24 mi`) e `log_execucoes_pipeline` (auditoria de tokens e custo), com carga idempotente (`ON CONFLICT DO UPDATE`).
 
 ---
 
 ## Slide 4: IA Aplicada com Governança de Custos
 - **Caminho A (Classificação Determinística):** Embeddings `text-embedding-3-small` da OpenAI (1.536 dimensões), cache local dos 10 temas oficiais ([data/cache/temas_embeddings.json](../data/cache/temas_embeddings.json)) e atribuição por similaridade de cosseno. Espaço vetorial único em toda a base, garantindo que a busca semântica seja comparável entre quaisquer dois registros.
 - **Caminho B (Síntese Executiva):** `gpt-4o-mini` (com trava anti-alucinação) gera resumo de até 3 linhas em linguagem de negócios (impacto regulatório, setor afetado e risco/oportunidade).
-- **Resultados e Controle Financeiro:** Piloto obrigatório de 10 itens, medição do custo unitário e projeção antes do lote completo, escalado de forma incremental (`WHERE tema_ia IS NULL`) até **100% das 9.677 proposições classificadas e resumidas**. O custo é medido e gravado por execução em `log_execucoes_pipeline` e publicado automaticamente na síntese do boletim, sem valor fixo em código.
+- **Resultados e Controle Financeiro:** Piloto obrigatório de 10 itens, medição do custo unitário e projeção antes do lote completo, escalado de forma incremental (`WHERE tema_ia IS NULL`) até **100% das 11.664 proposições classificadas e resumidas**. O custo é medido e gravado por execução em `log_execucoes_pipeline` e publicado automaticamente na síntese do boletim, sem valor fixo em código.
 
 ---
 

@@ -393,6 +393,7 @@ def transform_despesas(
         , "valor_glosa"
         , "parcela"
         , "url_documento"
+        , "sinal_corrigido"
     ]
     for col in cols:
         if col not in df.columns:
