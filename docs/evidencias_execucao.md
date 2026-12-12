@@ -5,7 +5,7 @@
 > abaixo pode ser reaberta na própria instância pelo seu `id` para
 > conferência independente.
 
-Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 16:26 BRT
+Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 16:42 BRT
 
 ## Execução `ID#57` · Boletim diario por e-mail (Brevo)
 
@@ -58,3 +58,19 @@ Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 16:26 BRT
 
 - `top5`: 5 itens selecionados
 - Mensagem entregue no Telegram: `message_id 21`
+
+## Execução `ID#66` · Geracao do boletim HTML (sem envio, para captura)
+
+**Status:** `success` · iniciada em 12/12/2026 16:40:13 BRT · duração 12.7s
+
+| # | Nó | Resultado |
+|---|---|---|
+| 1 | `Agendar pipeline diario 06h` | sucesso |
+| 2 | `Executar pipeline Python (8085)` | sucesso |
+| 3 | `Consultar dados relatorio diario` | sucesso |
+| 4 | `Gerar HTML relatorio diario` | sucesso |
+
+**Comprovantes de entrega:**
+
+- Pipeline Python retornou `returncode 0`
+- Assunto: `Bússola Pública | Radar Legislativo · Edição Diária 12/12/2026`

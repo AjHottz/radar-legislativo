@@ -137,11 +137,23 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 
 ## 6. Evidências do Banco (Supabase) e Automação (n8n + Telegram)
 
-### Data Warehouse no Supabase (`11.664` registros em `fato_proposicoes`, 100% enriquecidos com IA, RLS ativo e 6 tabelas)
-![Supabase Table Editor](./docs/prints/supabase_tabelas.png)
+### Data Warehouse Consultado ao Vivo pelo Endpoint Público
 
-### Canvas do Workflow Publicado (`Pbtgkim2DNO5Hgc0`)
-![Canvas do Workflow n8n](./docs/prints/n8n_canvas.png)
+Captura de uma consulta executada no navegador contra o endpoint REST do Supabase, usando a mesma chave publicável e as mesmas URLs listadas na seção 8. Qualquer avaliador pode reproduzir a consulta e obter o estado do banco naquele instante.
+
+![Data Warehouse consultado ao vivo](./docs/prints/supabase_dw_ao_vivo.png)
+
+### Entrega ao Cliente: Boletim Diário em HTML
+
+Renderização do HTML exatamente como gerado pelo nó `Gerar HTML relatorio diario` e enviado pelo Brevo: síntese executiva com custo de IA lido do banco, termômetro temático por embeddings, proposições prioritárias com resumo gerado por IA, radar de votações e inteligência de despesas da cota parlamentar.
+
+![Boletim diário entregue por e-mail](./docs/prints/boletim_email_entregue.png)
+
+### Estrutura das Tabelas no Supabase e Canvas do Workflow (`Pbtgkim2DNO5Hgc0`)
+
+| Tabelas no Supabase | Canvas do workflow n8n |
+|---|---|
+| ![Supabase Table Editor](./docs/prints/supabase_tabelas.png) | ![Canvas do Workflow n8n](./docs/prints/n8n_canvas.png) |
 
 ### Execuções Validadas ao Vivo
 
