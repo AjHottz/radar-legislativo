@@ -27,9 +27,20 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 - MCP `n8n-local` registrado no Claude Code (escopo global `user`) via `claude mcp add n8n-local n8n-mcp -s user -e N8N_API_KEY -e N8N_API_URL=http://localhost:5678/api/v1`. Pacote correto: `n8n-mcp@2.106.0` (czlonkowski). Status `Connected` confirmado em 2026-12-10.
 - Provedor de IA migrado de Gemini para OpenAI (`AI_PROVIDER=openai`, modelos `text-embedding-3-small` + `gpt-4o-mini`): `webhook_runner.py` atualizado para aceitar `ai_provider` via body e passá-lo como variável de ambiente ao subprocess; nó n8n `Executar pipeline Python (8085)` atualizado para `skip_ai: false, ai_provider: "openai"`; `.env.example` atualizado com OpenAI como provedor padrão. E-mail HTML diário validado (layout completo com KPIs, Termômetro Temático, cards de proposições, votações e despesas CEAP) em 2026-12-11.
 
+### Fixed (2026-12-12)
+- **Despesas de cota parlamentar deixavam de entrar na base por uma regra de qualidade equivocada.** A API da Câmara publica `valorLiquido` com sinal invertido na maioria dos reembolsos (`valorDocumento` positivo, `valorLiquido` negativo de mesmo módulo). A validação "rejeitar valor negativo" descartava 98,5% do lote. Passou a validar a identidade contábil `|valorLiquido| = valorDocumento - valorGlosa`, normalizar o sinal e marcar a linha em `fato_despesas.sinal_corrigido` (coluna nova). Apenas os créditos reais (`valorDocumento` também negativo) seguem em quarentena. `fato_despesas` foi de `1.768` para `26.633` linhas, cobrindo `512` deputados e `R$ 44,24 mi`.
+- **A API trunca qualquer consulta em 2.000 registros sem sinalizar.** Com `ordem=DESC`, a consulta de `/proposicoes` por janela perdia silenciosamente os dias mais antigos; faltavam 9 dias (`27/11` a `05/12`) no histórico. A janela passou a ser fatiada em requisições de um dia, com dedup por `id` e alerta em log se algum dia isolado encostar no teto. A base foi reextraída e fechou em `11.664` proposições cobrindo os 46 dias sem lacuna de dia útil.
+- **O custo de IA no boletim estava fixo em `US$ 0,00` no template**, embora a medição real já fosse gravada em `log_execucoes_pipeline` desde a primeira execução. O relatório passou a ler `SUM(custo_estimado_usd)` do banco e a publicar também o total de tokens.
+- **Literais de tema no SQL do relatório estavam corrompidos por mojibake** e não casavam com nenhum registro, o que anulava a priorização temática do ranking de proposições. Reparados a partir dos valores canônicos do banco.
+- **As consultas do Telegram ordenavam só por similaridade de cosseno**, enchendo o alerta diário e o Top 5 semanal de parecer (`PAR`), substitutivo (`SBT`) e requerimento de documento (`RPD`), que são trâmite interno. `PL`, `PLP`, `PEC` e `MPV` passaram a ter precedência.
+- **O alerta diário filtrava por `processado_ia_em`**, de modo que um reprocessamento em lote da base antiga viraria alerta. Passou a filtrar por `data_apresentacao`.
+- **Timeouts da cadeia estavam menores que a duração real do lote diário de IA.** O nó HTTP do n8n foi de `5` para `30` min e o subprocess do runner de `10` para `25` min, deliberadamente abaixo do nó para que uma retentativa nunca dispare um segundo pipeline sobre as mesmas linhas. `maxTries` do nó de pipeline foi para `1` e os nós Telegram ganharam `retryOnFail`.
+- **Verificação TLS havia sido desabilitada** para contornar `CERTIFICATE_VERIFY_FAILED` em rede com proxy. Substituída por `truststore.inject_into_ssl()`, que usa o armazenamento de certificados do sistema operacional e mantém o TLS verificado.
+- Espaço vetorial unificado: `1.093` registros classificados com embeddings do Gemini foram reprocessados com `text-embedding-3-small`, para que a busca semântica seja comparável em toda a base.
+- `sql/01_schema_star.sql` passou a declarar `sinal_corrigido`, com `ALTER TABLE` idempotente para bases já existentes.
+- Cópia versionada do workflow sanitizada (destinatários e `chatId` substituídos por placeholders) e reexportada com os ids dos nós e os `nodeGroups`, para importar intacta.
+
 ### Planned
-- Adicionar créditos na conta OpenAI e reexecutar `python -m src.ai_enrichment --limit 10` com `AI_PROVIDER=openai` para validar pipeline com embeddings `text-embedding-3-small`.
-- Configurar credencial `SMTP account` no n8n local e testar envio de e-mail HTML.
 - Entrega final: Submissão na plataforma Xperiun antes de 15/12/2026.
 
 ## [0.1.0] - 2026-11-26

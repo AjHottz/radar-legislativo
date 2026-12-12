@@ -84,8 +84,14 @@ class PipelineWebhookHandler(BaseHTTPRequestHandler):
             , text=True
             # O lote diario de IA e sequencial (~1,1s por proposicao). Em dia de
             # pauta cheia na Camara sao 800+ proposicoes novas, o que passa de
-            # 15 minutos. O teto fica em 1h para nao matar a execucao no meio.
-            , timeout=3600
+            # 15 minutos.
+            #
+            # Este teto e deliberadamente MENOR que o do no HTTP do n8n
+            # (1.800.000 ms). Se o n8n desistisse primeiro, a retentativa
+            # dispararia um segundo pipeline com o primeiro ainda rodando, e as
+            # duas copias processariam as mesmas linhas (a selecao de IA nao
+            # usa lock). Cortando aqui, o n8n recebe erro e nao reentra.
+            , timeout=1500
             , env=env
         )
         status = 200 if proc.returncode == 0 else 500

@@ -2,17 +2,28 @@
 
 Este diretório contém o fluxo exportado [radar_legislativo_workflow.json](./radar_legislativo_workflow.json) pronto para importação no **n8n** (execução local via `npx n8n`, Docker ou n8n Cloud).
 
+## Antes de Rodar: Campos Sanitizados
+
+A cópia versionada não carrega destinatários reais nem identificadores de conversa. Após importar, preencha os dois campos abaixo com os seus valores:
+
+| Nó | Campo | Valor no repositório | O que preencher |
+|---|---|---|---|
+| `Enviar relatorio diario Brevo` e `Enviar relatorio semanal Brevo` | `recipients` | `destinatario1@exemplo.com; destinatario2@exemplo.com` | E-mails separados por `;` |
+| `Enviar alerta diario Telegram` e `Enviar resumo semanal Telegram` | `chatId` | `SEU_CHAT_ID_TELEGRAM` | O id numérico do seu chat ou grupo |
+
+As credenciais (Postgres, Telegram API e Brevo) são referenciadas por nome e ficam no cofre da própria instância n8n: nenhum segredo trafega neste arquivo.
+
 ## Fluxos Incluídos no JSON
 
 1. **Ingestão Diária + Alerta Crítico (06h00 BRT):**
    - `Agendar pipeline diario 06h` -> dispara diariamente às 06:00 (`America/Sao_Paulo`).
-   - `Executar pipeline Python (8085)` -> envia `POST http://127.0.0.1:8085/run-pipeline` para [webhook_runner.py](../src/webhook_runner.py) (`days=2`, `limit=20`, retry 3x).
-   - `Consultar proposicoes criticas 24h` -> consulta proposições recém-processadas com `resumo_executivo IS NOT NULL` em temas críticos (`Tecnologia, Dados e Inteligência Artificial`, `Sistema Tributário e Fiscal`, `Economia, Mercado Financeiro e Regulação`).
+   - `Executar pipeline Python (8085)` -> envia `POST http://127.0.0.1:8085/run-pipeline` para [webhook_runner.py](../src/webhook_runner.py) (`days=2`, `limit=1000`, sem retry para nao duplicar pipeline).
+   - `Consultar proposicoes criticas 24h` -> consulta proposições apresentadas nas últimas 24h com `resumo_executivo IS NOT NULL` em temas críticos (`Tecnologia, Dados e Inteligência Artificial`, `Sistema Tributário e Fiscal`, `Economia, Mercado Financeiro e Regulação`).
    - `Agregar alertas criticos` + `Enviar alerta diario Telegram` -> consolida em HTML e envia o alerta no Telegram quando há correspondência.
 
 2. **Digest Semanal Executivo (Segunda-feira 08h00 BRT):**
    - `Agendar resumo semanal Seg 08h` -> dispara semanalmente às segundas-feiras às 08:00 (`America/Sao_Paulo`).
-   - `Consultar Top 5 semanal (7d)` -> seleciona as 5 proposições com `resumo_executivo IS NOT NULL` mais aderentes dos últimos 7 dias.
+   - `Consultar Top 5 semanal (7d)` -> seleciona as 5 proposições mais relevantes dos últimos 7 dias. A ordenação prioriza matéria substantiva (`PL`, `PLP`, `PEC`, `MPV`) antes da similaridade temática, para que o boletim não seja tomado por parecer, substitutivo e requerimento de documento, que são trâmite interno.
    - `Agregar Top 5 semanal` + `Enviar resumo semanal Telegram` -> consolida o Top 5 em HTML e envia o boletim no Telegram.
 
 ## Execução Local sem Docker (`npx n8n` + HTTP Runner)
