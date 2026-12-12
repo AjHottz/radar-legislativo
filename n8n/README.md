@@ -18,7 +18,9 @@ As credenciais (Postgres, Telegram API e Brevo) são referenciadas por nome e fi
 1. **Ingestão Diária + Alerta Crítico (06h00 BRT):**
    - `Agendar pipeline diario 06h` -> dispara diariamente às 06:00 (`America/Sao_Paulo`).
    - `Executar pipeline Python (8085)` -> envia `POST http://127.0.0.1:8085/run-pipeline` para [webhook_runner.py](../src/webhook_runner.py) (`days=2`, `limit=1000`, sem retry para nao duplicar pipeline).
-   - `Consultar proposicoes criticas 24h` -> consulta proposições apresentadas nas últimas 24h com `resumo_executivo IS NOT NULL` em temas críticos (`Tecnologia, Dados e Inteligência Artificial`, `Sistema Tributário e Fiscal`, `Economia, Mercado Financeiro e Regulação`).
+   - `Consultar proposicoes criticas 24h` -> seleciona proposições dos temas monitorados (`Tecnologia, Dados e Inteligência Artificial`, `Sistema Tributário e Fiscal`, `Economia, Mercado Financeiro e Regulação`), com duas regras que vieram da observação do alerta em produção:
+     - **Janela de 72h, não 24h.** O alerta dispara às 06h e a Câmara não senta no fim de semana. Com 24h, o alerta de segunda cobriria apenas o domingo e sairia vazio toda semana. Com 72h, a segunda alcança a sexta.
+     - **Exclui trâmite sem mérito.** Quando a ementa é puramente procedimental, a trava anti-alucinação faz o modelo responder que se trata de trâmite sem mérito descrito. A classificação está certa, mas não é matéria acionável: sem esse filtro, o alerta saía com a mesma frase repetida em quatro dos cinco itens.
    - `Agregar alertas criticos` + `Enviar alerta diario Telegram` -> consolida em HTML e envia o alerta no Telegram quando há correspondência.
 
 2. **Digest Semanal Executivo (Segunda-feira 08h00 BRT):**
