@@ -46,7 +46,7 @@
     },
     {
       "id": "d62794b0-19ab-4a86-bb82-d2a76c940c34",
-      "name": "Consultar proposicoes criticas 24h",
+      "name": "Consultar proposicoes criticas (72h)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.8,
       "executeOnce": true,
@@ -368,23 +368,12 @@
       "main": [
         [
           {
-            "node": "Consultar proposicoes criticas 24h",
+            "node": "Consultar proposicoes criticas (72h)",
             "type": "main",
             "index": 0
           },
           {
             "node": "Consultar dados relatorio diario",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Consultar proposicoes criticas 24h": {
-      "main": [
-        [
-          {
-            "node": "Agregar alertas criticos",
             "type": "main",
             "index": 0
           }
@@ -478,6 +467,17 @@
         [
           {
             "node": "Enviar relatorio semanal Brevo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar proposicoes criticas (72h)": {
+      "main": [
+        [
+          {
+            "node": "Agregar alertas criticos",
             "type": "main",
             "index": 0
           }

@@ -33,7 +33,7 @@
 ---
 
 ## Slide 4: IA Aplicada com Governança de Custos
-- **Caminho A (Classificação Determinística):** Embeddings `text-embedding-3-small` da OpenAI (1.536 dimensões), cache local dos 10 temas oficiais ([data/cache/temas_embeddings.json](../data/cache/temas_embeddings.json)) e atribuição por similaridade de cosseno. Espaço vetorial único em toda a base, garantindo que a busca semântica seja comparável entre quaisquer dois registros.
+- **Caminho A (Classificação Determinística):** Embeddings `text-embedding-3-small` da OpenAI (1.536 dimensões), cache local dos 10 temas oficiais em `data/cache/temas_embeddings.json`, gerado por [src/ai_enrichment.py](../src/ai_enrichment.py) e não versionado por ser artefato derivado, e atribuição por similaridade de cosseno. Espaço vetorial único em toda a base, garantindo que a busca semântica seja comparável entre quaisquer dois registros.
 - **Caminho B (Síntese Executiva):** `gpt-4o-mini` (com trava anti-alucinação) gera resumo de até 3 linhas em linguagem de negócios (impacto regulatório, setor afetado e risco/oportunidade).
 - **Resultados e Controle Financeiro:** Piloto obrigatório de 10 itens, medição do custo unitário e projeção antes do lote completo, escalado de forma incremental (`WHERE tema_ia IS NULL`) até **100% das 11.664 proposições classificadas e resumidas**. O custo é medido e gravado por execução em `log_execucoes_pipeline` e publicado automaticamente na síntese do boletim, sem valor fixo em código.
 
@@ -41,7 +41,7 @@
 
 ## Slide 5: Automação Autônoma (n8n) e Evidências
 - **Workflow Publicado (`Pbtgkim2DNO5Hgc0`):**
-  - **Fluxo Diário (06h00 BRT):** Aciona `POST http://127.0.0.1:8085/run-pipeline` -> Supabase (`Consultar proposicoes criticas 24h`) -> `Aggregate` -> alerta no Telegram e boletim HTML por e-mail. Validado ao vivo na execução `ID#68` (`17,6s`, Telegram `message_id 25` mais o `messageId` do relay Brevo) e, após a correção da janela para 72h com filtro de mérito, na execução `ID#69` (`16,5s`, `10` proposições no `message_id 26`).
+  - **Fluxo Diário (06h00 BRT):** Aciona `POST http://127.0.0.1:8085/run-pipeline` -> Supabase (`Consultar proposicoes criticas (72h)`) -> `Aggregate` -> alerta no Telegram e boletim HTML por e-mail. Validado ao vivo na execução `ID#68` (`17,6s`, Telegram `message_id 25` mais o `messageId` do relay Brevo) e, após a correção da janela para 72h com filtro de mérito, na execução `ID#71` (`25,4s`, `10` proposições no `message_id 27`).
   - **Digest Semanal (Segundas 08h00 BRT):** Seleciona o Top 5 da semana no Supabase, priorizando matéria substantiva, e entrega pelos dois canais. Validado ao vivo na execução `ID#67` (`3,9s`, `5` proposições no `message_id 24` mais o boletim por e-mail).
 - **Evidências Visuais em `docs/prints/`:**
   - `supabase_dw_ao_vivo.png`, `boletim_email_entregue.png`, `n8n_canvas.png`, `n8n_execucao_diaria.png`, `n8n_execucao_semanal.png`, `telegram_semanal_top5.png` e `telegram_alerta_diario_1de2.png` / `telegram_alerta_diario_2de2.png`.

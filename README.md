@@ -88,7 +88,7 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 1. **Por que Star Schema em PostgreSQL + `pgvector` (Supabase) em vez de arquivos locais ou banco puramente vetorial:**
    - Separa dimensões cadastrais (`dim_partidos`, `dim_deputados`) das tabelas transacionais (`fato_proposicoes`, `fato_votacoes`, `fato_despesas`), viabilizando tanto agregações analíticas via SQL/BI quanto busca semântica via `VECTOR(1536)` no mesmo banco gerenciado.
 2. **Por que classificar os 10 temas via embeddings + similaridade de cosseno antes do LLM:**
-   - Classificar via prompt livre de LLM para cada item seria mais lento, mais caro e sujeito a variação de rótulos. Vetorizando os 10 temas oficiais uma única vez em cache local ([data/cache/temas_embeddings.json](./data/cache/temas_embeddings.json)), a classificação é determinística, padronizada e tem custo quase zero por lote.
+   - Classificar via prompt livre de LLM para cada item seria mais lento, mais caro e sujeito a variação de rótulos. Vetorizando os 10 temas oficiais uma única vez, a classificação é determinística, padronizada e tem custo quase zero por lote. Os vetores dos temas ficam em cache local no arquivo `data/cache/temas_embeddings.json`, gerado por [src/ai_enrichment.py](./src/ai_enrichment.py) na primeira execução e chaveado por provedor e modelo, de forma que a troca de provedor invalida o cache em vez de misturar espaços vetoriais incompatíveis. O arquivo não é versionado (regra em [.gitignore](./.gitignore)): é artefato derivado, reconstruído sozinho ao rodar o pipeline.
 3. **Por que adotar OpenAI como provedor principal com suporte alternativo a Gemini Free Tier (`src/ai_enrichment.py`):**
    - O pipeline usa `text-embedding-3-small` (embeddings 1.536d, US$ 0.02/1M tokens) e `gpt-4o-mini` (resumo executivo, US$ 0.15/1M in) como padrão (`AI_PROVIDER=openai`). O suporte a Gemini Free Tier (`gemini-embedding-001` + `gemini-3.5-flash-lite` com retry HTTP 429) permanece disponível como alternativa de custo zero via `AI_PROVIDER=gemini`. O provedor é selecionável por variável de ambiente ou pelo parâmetro `ai_provider` enviado pelo n8n ao `webhook_runner.py`.
 4. **Por que `fato_votacoes.id_proposicao` não tem `FOREIGN KEY` rígida para `fato_proposicoes`:**
@@ -163,7 +163,7 @@ Cada ramo entrega pelos **dois canais numa única execução**: alerta no Telegr
 |---|---|---|---|
 | `ID#68` | Pipeline diário completo (8 nós) | `success` em `17,6s` | Telegram `message_id 25` + `messageId` do relay Brevo |
 | `ID#67` | Consolidação semanal (7 nós) | `success` em `3,9s` | Telegram `message_id 24` + `messageId` do relay Brevo, com os `5` itens do Top 5 |
-| `ID#69` | Ramo do alerta crítico, já com a janela de 72h e o filtro de mérito (5 nós) | `success` em `16,5s` | Telegram `message_id 26`, com `10` proposições selecionadas |
+| `ID#71` | Ramo do alerta crítico, já com a janela de 72h e o filtro de mérito (5 nós) | `success` em `25,4s` | Telegram `message_id 27`, com `10` proposições selecionadas |
 
 ### Execução Diária (`ID#68`): ETL, camada de IA, alerta crítico e boletim por e-mail
 ![Execucao diaria no n8n](./docs/prints/n8n_execucao_diaria.png)
@@ -179,7 +179,7 @@ Repare no contador `5 items` saindo de `Consultar Top 5 semanal (7d)`: é a sele
 
 ![Resumo semanal Top 5 no Telegram](./docs/prints/telegram_semanal_top5.png)
 
-**Alerta de temas críticos (`ID#69`, 10 proposições):** execução posterior à correção da janela e do filtro de mérito descrita na seção 4. As duas capturas cobrem a mesma mensagem, do item 1 ao 10.
+**Alerta de temas críticos (10 proposições):** mensagem posterior à correção da janela e do filtro de mérito descrita na seção 4. As duas capturas cobrem a mesma mensagem, do item 1 ao 10. A execução `ID#71` reproduz exatamente essa seleção, já com o nó renomeado para `Consultar proposicoes criticas (72h)`.
 
 | Itens 1 a 4 | Itens 6 a 10 |
 |---|---|
