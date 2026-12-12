@@ -110,9 +110,18 @@ CREATE TABLE IF NOT EXISTS fato_despesas (
     , valor_glosa NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (valor_glosa >= 0)
     , parcela INTEGER NOT NULL DEFAULT 0
     , url_documento TEXT
+    -- A API da Camara publica a maioria dos reembolsos de cota parlamentar com
+    -- valorLiquido negativo, embora valorDocumento venha positivo. O pipeline
+    -- normaliza o sinal quando |valorLiquido| = valorDocumento - valorGlosa e
+    -- marca a linha aqui, para que a correcao seja auditavel.
+    , sinal_corrigido BOOLEAN NOT NULL DEFAULT FALSE
     , atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
     , CONSTRAINT uq_despesa_doc UNIQUE (id_deputado, cod_documento, num_documento, parcela, valor_liquido)
 );
+
+-- Migracao para bases criadas antes da deteccao da inversao de sinal.
+ALTER TABLE fato_despesas
+    ADD COLUMN IF NOT EXISTS sinal_corrigido BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_fato_despesas_deputado_ym
     ON fato_despesas (id_deputado, ano, mes);
