@@ -13,9 +13,13 @@ from pathlib import Path
 from typing import Any
 
 import requests
+import truststore
 
 from src.config import Settings, load_settings
 
+# Usa o armazenamento de certificados do SO (resolve cadeias emitidas por
+# proxies corporativos sem desabilitar a verificacao TLS).
+truststore.inject_into_ssl()
 
 logging.basicConfig(
     level=logging.INFO
@@ -209,17 +213,37 @@ def run_extraction(
         logger.info("Deputados extraidos: %s -> %s", len(deputados), d_path.name)
 
         # 3. Proposicoes
-        proposicoes = fetch_all_pages(
-            session
-            , f"{base_url}/proposicoes"
-            , {
-                "dataApresentacaoInicio": start_str
-                , "dataApresentacaoFim": end_str
-                , "itens": 100
-                , "ordem": "DESC"
-                , "ordenarPor": "id"
-            }
-        )
+        #
+        # A API trunca qualquer consulta em 2.000 registros, independente da
+        # paginacao. Em janelas movimentadas isso descartava silenciosamente os
+        # dias mais antigos. Fatiamos a janela em requisicoes de um dia para que
+        # cada chamada fique abaixo do teto, e deduplicamos por id ao final.
+        proposicoes_por_id: dict[Any, dict[str, Any]] = {}
+        dia = start_date
+        while dia <= today:
+            dia_str = dia.isoformat()
+            lote = fetch_all_pages(
+                session
+                , f"{base_url}/proposicoes"
+                , {
+                    "dataApresentacaoInicio": dia_str
+                    , "dataApresentacaoFim": dia_str
+                    , "itens": 100
+                    , "ordem": "DESC"
+                    , "ordenarPor": "id"
+                }
+            )
+            if len(lote) >= 2000:
+                logger.warning(
+                    "Dia %s atingiu o teto de 2.000 registros da API; "
+                    "pode haver truncamento."
+                    , dia_str
+                )
+            for item in lote:
+                proposicoes_por_id[item.get("id")] = item
+            dia += timedelta(days=1)
+
+        proposicoes = list(proposicoes_por_id.values())
         pr_path = save_raw_json(
             settings.raw_dir
             , "proposicoes"

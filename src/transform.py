@@ -304,6 +304,26 @@ def transform_despesas(
     df["data_documento_dt"] = pd.to_datetime(df.get("dataDocumento"), errors="coerce")
 
     # Verificacao explicita exigida pelo SPEC: df[df['valorLiquido'] < 0]
+    #
+    # A API da Camara publica a maioria dos reembolsos de CEAP com valorLiquido
+    # invertido: valorDocumento vem positivo e valorLiquido vem com o mesmo
+    # modulo, porem negativo. Descartar esses registros eliminaria ~98% da base.
+    # Normalizamos o sinal apenas quando a identidade contabil se confirma
+    # (|valorLiquido| == valorDocumento - valorGlosa) e marcamos a correcao em
+    # sinal_corrigido para auditoria. Creditos reais (valorDocumento negativo)
+    # continuam rejeitados conforme RF-03.
+    identidade_ok = (
+        (df["valor_documento"] > 0)
+        & (df["valor_liquido"] < 0)
+        & (
+            (df["valor_liquido"].abs() - (df["valor_documento"] - df["valor_glosa"]))
+            .abs() < 0.01
+        )
+    )
+    df["sinal_corrigido"] = identidade_ok
+    df.loc[identidade_ok, "valor_liquido"] = df.loc[identidade_ok, "valor_liquido"].abs()
+    sinais_normalizados = int(identidade_ok.sum())
+
     neg_mask = (df["valor_liquido"] < 0) | (df["valor_documento"] < 0)
     rejeitados_negativos = int(neg_mask.sum())
 
@@ -388,6 +408,7 @@ def transform_despesas(
 
     return df, {
         "lidos": raw_count
+        , "sinais_normalizados": sinais_normalizados
         , "rejeitados_negativos": rejeitados_negativos
         , "rejeitados_outros": rejeitados_outros
         , "rejeitados": rejeitados_total
