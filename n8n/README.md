@@ -43,7 +43,15 @@ Como o ambiente conta com Node.js, você pode subir tudo localmente em dois term
    $env:NODE_OPTIONS="--dns-result-order=ipv4first"
    npx -y n8n start
    ```
-   *(A flag `--dns-result-order=ipv4first` evita timeout em redes Windows onde o DNS IPv6 de `api.telegram.org` não responde.)*
+   > **A flag `NODE_OPTIONS` não é opcional.** `api.telegram.org` publica registro `AAAA` (IPv6) e `A` (IPv4). Em rede sem rota IPv6 externa, o Node tenta primeiro o IPv6 e fica pendurado até estourar, e o nó falha com `The connection timed out`. Medido nesta máquina: IPv6 expira, IPv4 conecta em `0,19s`.
+   >
+   > Se o n8n subir sem essa variável, os envios ao Telegram falham de forma intermitente mesmo com `Retry on Fail` ligado, porque cada retentativa repete a tentativa IPv6. Para conferir se a instância em execução está correta:
+   >
+   > ```powershell
+   > python -c "import socket; print(socket.getaddrinfo('api.telegram.org', 443, socket.AF_INET)[0][4])"
+   > ```
+   >
+   > O mesmo vale para o Postgres: use o Session Pooler IPv4 (`aws-0-sa-east-1.pooler.supabase.com:5432`), não o host direto.
    Acesse `http://localhost:5678`, vá em **Workflows -> Import from File** e selecione `n8n/radar_legislativo_workflow.json`.
 
 ## Credenciais Necessárias no n8n
