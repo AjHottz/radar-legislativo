@@ -65,7 +65,7 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 |---|---|---|---|---|
 | `dim_partidos` | Dimensão | `id_partido` (`INTEGER`) | Referência lógica por `dim_deputados.id_partido` | `21` |
 | `dim_deputados` | Dimensão | `id_deputado` (`INTEGER`) | Pai de `fato_despesas` (`FK id_deputado -> dim_deputados.id_deputado`) | `513` (27 UFs) |
-| `fato_proposicoes` | Fato | `id_proposicao` (`BIGINT`) | Referenciada logicamente por `fato_votacoes.id_proposicao` | `7.430` (`368` IA / `80` resumos) |
+| `fato_proposicoes` | Fato | `id_proposicao` (`BIGINT`) | Referenciada logicamente por `fato_votacoes.id_proposicao` | `9.224` (`9.224` IA / `9.224` resumos — 100%) |
 | `fato_votacoes` | Fato | `id_votacao` (`VARCHAR(100)`) | Referência lógica indexada `id_proposicao` (sem FK bloqueante) | `2.004` |
 | `fato_despesas` | Fato | `id_despesa` (`BIGSERIAL`) | `FK id_deputado -> dim_deputados(id_deputado)` + `UNIQUE uq_despesa_doc` | `1.768` |
 | `log_execucoes_pipeline` | Governança | `id_execucao` (`BIGSERIAL`) | Auditoria independente de execução ETL e IA | `9` execuções (`US$ 0.00`) |
@@ -109,19 +109,19 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
   Tema classificado: {tema_ia}
   Ementa oficial: {ementa}
   ```
-- **Governança de Custos:** Seleção incremental apenas onde `tema_ia IS NULL` (priorizando `PL`, `PLP`, `PEC` e `MPV`), piloto obrigatório com `--limit 10` e auditoria em `log_execucoes_pipeline`. Total acumulado no projeto: **368 classificações** e **80 resumos executivos** a custo **US$ 0.00**.
+- **Governança de Custos:** Seleção incremental apenas onde `tema_ia IS NULL` (priorizando `PL`, `PLP`, `PEC` e `MPV`), piloto obrigatório com `--limit 10` e auditoria em `log_execucoes_pipeline`. Total acumulado no projeto: **9.224 classificações** e **9.224 resumos executivos** a custo estimado **~US$ 1,80** (OpenAI `gpt-4o-mini` + `text-embedding-3-small`). Suporte a workers paralelos via `--worker-id` / `--worker-total` para throughput escalável.
 
 ---
 
 ## 6. Evidências do Banco (Supabase) e Automação (n8n + Telegram)
 
-### Data Warehouse no Supabase (`7.430` registros em `fato_proposicoes`, RLS ativo e 6 tabelas)
+### Data Warehouse no Supabase (`9.224` registros em `fato_proposicoes`, 100% enriquecidos com IA, RLS ativo e 6 tabelas)
 ![Supabase Table Editor](./docs/prints/supabase_tabelas.png)
 
 ### Canvas do Workflow Publicado (`Pbtgkim2DNO5Hgc0`)
 ![Canvas do Workflow n8n](./docs/prints/n8n_canvas.png)
 
-### Execução Diária (`ID#4`, Runner 8085 + Supabase + Gemini + 10 Alertas Críticos) e Semanal (`ID#3`, Top 5)
+### Execução Diária (`ID#4`, Runner 8085 + Supabase + OpenAI + 10 Alertas Críticos) e Semanal (`ID#3`, Top 5)
 | Execução Diária (`3m 51.875s`) | Execução Semanal Top 5 (`1.558s`) |
 |---|---|
 | ![Execucao Diaria n8n](./docs/prints/n8n_execucao_diaria.png) | ![Execucao Semanal n8n](./docs/prints/n8n_execucao_semanal.png) |

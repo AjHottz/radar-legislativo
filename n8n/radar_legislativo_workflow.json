@@ -262,7 +262,7 @@
         "subject": "={{ $json.subject }}",
         "htmlContent": "={{ $json.html }}",
         "sender": "remetente@seudominio.com",
-        "recipients": "aj_hottz@hotmail.com; mateus.crudo@gmail.com",
+        "recipients": "razao.mauro@gmail.com; aarjr123@gmail.com; aj_hottz@hotmail.com; mateus.crudo@gmail.com",
         "additionalFields": {},
         "requestOptions": {}
       },
@@ -324,7 +324,7 @@
         "subject": "={{ $json.subject }}",
         "htmlContent": "={{ $json.html }}",
         "sender": "remetente@seudominio.com",
-        "recipients": "aj_hottz@hotmail.com",
+        "recipients": "razao.mauro@gmail.com; aarjr123@gmail.com; aj_hottz@hotmail.com; mateus.crudo@gmail.com",
         "additionalFields": {},
         "requestOptions": {}
       },
