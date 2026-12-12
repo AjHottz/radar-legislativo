@@ -214,8 +214,8 @@
         -32
       ],
       "parameters": {
-        "content": "## Radar Legislativo (Bussola Publica)\n- **06h00 Diario:** Dispara `POST http://127.0.0.1:8085/run-pipeline` (ETL + Gemini) e envia alerta no Telegram se houver temas criticos nas ultimas 24h.\n- **Segunda 08h00:** Consulta Top 5 proposicoes dos ultimos 7 dias no Supabase e envia digest semanal.",
-        "height": 140,
+        "content": "## Radar Legislativo (Bussola Publica)\n- **06h00 Diario:** Dispara `POST http://127.0.0.1:8085/run-pipeline` (ETL + camada de IA OpenAI: `text-embedding-3-small` + `gpt-4o-mini`) e alerta no Telegram as proposicoes de temas criticos apresentadas nas ultimas 24h.\n- **Segunda 08h00:** Consulta no Supabase o Top 5 da semana, priorizando materia substantiva (`PL`, `PLP`, `PEC`, `MPV`) antes da similaridade tematica, e envia o digest.\n- **Ambos os ramos** tambem geram boletim HTML executivo enviado por e-mail via Brevo, com o custo acumulado de IA lido de `log_execucoes_pipeline`.",
+        "height": 200,
         "width": 620,
         "color": 4
       }
