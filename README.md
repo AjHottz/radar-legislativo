@@ -163,6 +163,7 @@ Cada ramo entrega pelos **dois canais numa única execução**: alerta no Telegr
 |---|---|---|---|
 | `ID#68` | Pipeline diário completo (8 nós) | `success` em `17,6s` | Telegram `message_id 25` + `messageId` do relay Brevo |
 | `ID#67` | Consolidação semanal (7 nós) | `success` em `3,9s` | Telegram `message_id 24` + `messageId` do relay Brevo, com os `5` itens do Top 5 |
+| `ID#69` | Ramo do alerta crítico, já com a janela de 72h e o filtro de mérito (5 nós) | `success` em `16,5s` | Telegram `message_id 26`, com `10` proposições selecionadas |
 
 ### Execução Diária (`ID#68`): ETL, camada de IA, alerta crítico e boletim por e-mail
 ![Execucao diaria no n8n](./docs/prints/n8n_execucao_diaria.png)
@@ -173,7 +174,18 @@ Repare no contador `5 items` saindo de `Consultar Top 5 semanal (7d)`: é a sele
 ![Execucao semanal no n8n](./docs/prints/n8n_execucao_semanal.png)
 
 ### Mensagens Recebidas em Tempo Real no Telegram (`@radar_legislativo_22005bot`)
-![Alertas no Telegram](./docs/prints/telegram_alertas.jpg)
+
+**Resumo semanal (`ID#67`, Top 5):** a seleção do RF-05, com tipo, tema atribuído por embeddings, aderência e link direto para a ficha de tramitação na Câmara.
+
+![Resumo semanal Top 5 no Telegram](./docs/prints/telegram_semanal_top5.png)
+
+**Alerta de temas críticos (`ID#69`, 10 proposições):** execução posterior à correção da janela e do filtro de mérito descrita na seção 4. As duas capturas cobrem a mesma mensagem, do item 1 ao 10.
+
+| Itens 1 a 4 | Itens 6 a 10 |
+|---|---|
+| ![Alerta de temas criticos, parte 1](./docs/prints/telegram_alerta_diario_1de2.png) | ![Alerta de temas criticos, parte 2](./docs/prints/telegram_alerta_diario_2de2.png) |
+
+A mensagem alcança o `LIMIT 10` da consulta e nenhum item repete resumo: PEC `26` (transparência remuneratória e contribuição sobre serviços digitais), PL `6235` (veda aumento de IOF por ato do Executivo), PL `6237`, PL `6238`, PL `6255`, PL `6242`, PLP `345`, PDL `1366` e PDL `1367`. É o contraste direto com o comportamento anterior, em que o alerta saía com quatro dos cinco itens repetindo a mesma frase de trâmite sem mérito.
 
 ---
 

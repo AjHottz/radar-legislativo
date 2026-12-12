@@ -1,0 +1,37 @@
+{
+  "run_date": "2026-12-10",
+  "entidades": {
+    "dim_partidos": {
+      "lidos": 21,
+      "rejeitados": 0,
+      "deduplicados": 0,
+      "validos": 21
+    },
+    "dim_deputados": {
+      "lidos": 513,
+      "rejeitados": 0,
+      "deduplicados": 0,
+      "validos": 513
+    },
+    "fato_proposicoes": {
+      "lidos": 1801,
+      "rejeitados": 7,
+      "deduplicados": 0,
+      "validos": 1794
+    },
+    "fato_votacoes": {
+      "lidos": 439,
+      "rejeitados": 0,
+      "deduplicados": 0,
+      "validos": 439
+    },
+    "fato_despesas": {
+      "lidos": 7488,
+      "rejeitados_negativos": 7483,
+      "rejeitados_outros": 0,
+      "rejeitados": 7483,
+      "deduplicados": 0,
+      "validos": 5
+    }
+  }
+}

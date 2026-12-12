@@ -41,10 +41,11 @@
 
 ## Slide 5: Automação Autônoma (n8n) e Evidências
 - **Workflow Publicado (`Pbtgkim2DNO5Hgc0`):**
-  - **Fluxo Diário (06h00 BRT):** Aciona `POST http://127.0.0.1:8085/run-pipeline` -> Supabase (`Consultar proposicoes criticas 24h`) -> `Aggregate` -> alerta HTML no Telegram. Validado ao vivo na execução `ID#4` (`3m 51.875s`, `20/20` novos resumos IA e `10` alertas críticos entregues no `message_id: 5`).
-  - **Digest Semanal (Segundas 08h00 BRT):** Seleciona Top 5 da semana no Supabase e entrega boletim HTML. Validado ao vivo na execução `ID#3` (`1.558s`, `5` proposições entregues no `message_id: 4`).
+  - **Fluxo Diário (06h00 BRT):** Aciona `POST http://127.0.0.1:8085/run-pipeline` -> Supabase (`Consultar proposicoes criticas 24h`) -> `Aggregate` -> alerta no Telegram e boletim HTML por e-mail. Validado ao vivo na execução `ID#68` (`17,6s`, Telegram `message_id 25` mais o `messageId` do relay Brevo) e, após a correção da janela para 72h com filtro de mérito, na execução `ID#69` (`16,5s`, `10` proposições no `message_id 26`).
+  - **Digest Semanal (Segundas 08h00 BRT):** Seleciona o Top 5 da semana no Supabase, priorizando matéria substantiva, e entrega pelos dois canais. Validado ao vivo na execução `ID#67` (`3,9s`, `5` proposições no `message_id 24` mais o boletim por e-mail).
 - **Evidências Visuais em `docs/prints/`:**
-  - `docs/prints/supabase_tabelas.png`, `docs/prints/n8n_canvas.png`, `docs/prints/n8n_execucao_diaria.png`, `docs/prints/n8n_execucao_semanal.png` e `docs/prints/telegram_alertas.jpg`.
+  - `supabase_dw_ao_vivo.png`, `boletim_email_entregue.png`, `n8n_canvas.png`, `n8n_execucao_diaria.png`, `n8n_execucao_semanal.png`, `telegram_semanal_top5.png` e `telegram_alerta_diario_1de2.png` / `telegram_alerta_diario_2de2.png`.
+  - O registro nó a nó, extraído da API REST da instância, está em `docs/evidencias_execucao.md`.
 
 ---
 
