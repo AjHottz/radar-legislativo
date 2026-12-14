@@ -1,0 +1,4 @@
+# Dependencias usadas apenas para rodar a suite de testes:
+#   pip install -r requirements.txt -r requirements-dev.txt
+#   python -m pytest tests -v
+pytest>=9.2.0

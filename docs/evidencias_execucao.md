@@ -5,9 +5,9 @@
 > abaixo pode ser reaberta na própria instância pelo seu `id` para
 > conferência independente.
 
-Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 19:22 BRT
+Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 19:22 BRT, ampliado em 13/12/2026 23:36 BRT
 
-> **Sobre os nomes dos nós.** As execuções `ID#68` e `ID#67` rodaram antes de o nó de consulta do alerta ser renomeado de `Consultar proposicoes criticas 24h` para `Consultar proposicoes criticas (72h)`, que é como ele aparece no JSON exportado. O nome antigo aparece preservado abaixo porque foi ele que de fato executou naquelas execuções: o registro não foi reescrito para parecer coerente.
+> **Sobre os nomes dos nós.** O nó de consulta do alerta já se chamou `Consultar proposicoes criticas 24h`, depois `Consultar proposicoes criticas (72h)` e hoje se chama `Consultar proposicoes criticas (dia util)`; o da consulta semanal passou de `Consultar Top 5 semanal (7d)` para `Consultar Top 5 semanal (semana anterior)`. Cada execução abaixo preserva o nome que de fato executou naquele momento: o registro não foi reescrito para parecer coerente com o JSON atual. As execuções `ID#68`, `ID#67` e `ID#71` são anteriores à correção das janelas temporais descrita no item 10 do `README.md`; `ID#76` e `ID#77` são posteriores.
 
 ## Execução `ID#68` · Pipeline diário completo: ETL + IA, alerta no Telegram e boletim por e-mail
 
@@ -70,3 +70,46 @@ Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 19:22 BRT
 - Pipeline Python retornou `returncode 0`
 - `proposicoes`: 10 itens selecionados
 - Mensagem entregue no Telegram: `message_id 27`
+
+## Execução `ID#76` · Pipeline diário completo, já com a `janela_dia` corrigida
+
+**Status:** `success` · iniciada em 13/12/2026 23:33:00 BRT · duração 13.6s
+
+| # | Nó | Resultado | Itens |
+|---|---|---|---|
+| 1 | `Agendar pipeline diario 06h` | sucesso | 1 |
+| 2 | `Executar pipeline Python (8085)` | sucesso | 1 |
+| 3 | `Consultar proposicoes criticas (dia util)` | sucesso | 10 |
+| 4 | `Agregar alertas criticos` | sucesso | 1 |
+| 5 | `Enviar alerta diario Telegram` | sucesso | 1 |
+| 6 | `Consultar dados relatorio diario` | sucesso | 1 |
+| 7 | `Gerar HTML relatorio diario` | sucesso | 1 |
+| 8 | `Enviar relatorio diario Brevo` | sucesso | 1 |
+
+**Comprovantes de entrega:**
+
+- Alerta selecionou 10 proposições, apresentadas em `11/12/2026`
+- Mensagem entregue no Telegram: `message_id 30`
+- Boletim montado com 6 proposições, apresentadas em `11/12/2026`
+- E-mail aceito pelo relay Brevo: `<202612140233.25493592592@smtp-relay.mailin.fr>`
+
+## Execução `ID#77` · Consolidação semanal, já com a `janela_semana` corrigida
+
+**Status:** `success` · iniciada em 13/12/2026 23:35:00 BRT · duração 1.8s
+
+| # | Nó | Resultado | Itens |
+|---|---|---|---|
+| 1 | `Agendar resumo semanal Seg 08h` | sucesso | 1 |
+| 2 | `Consultar Top 5 semanal (semana anterior)` | sucesso | 5 |
+| 3 | `Agregar Top 5 semanal` | sucesso | 1 |
+| 4 | `Enviar resumo semanal Telegram` | sucesso | 1 |
+| 5 | `Consultar dados relatorio semanal` | sucesso | 1 |
+| 6 | `Gerar HTML relatorio semanal` | sucesso | 1 |
+| 7 | `Enviar relatorio semanal Brevo` | sucesso | 1 |
+
+**Comprovantes de entrega:**
+
+- Top 5 selecionou 5 proposições, apresentadas em `2026-11-30`, `2026-12-01`, `2026-12-04`
+- Mensagem entregue no Telegram: `message_id 31`
+- Boletim montado com 5 proposições, apresentadas em `01/12/2026`, `04/12/2026`, `30/11/2026`
+- E-mail aceito pelo relay Brevo: `<202612140235.43543379409@smtp-relay.mailin.fr>`

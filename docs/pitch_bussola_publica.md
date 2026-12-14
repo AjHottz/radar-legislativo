@@ -41,8 +41,9 @@
 
 ## Slide 5: Automação Autônoma (n8n) e Evidências
 - **Workflow Publicado (`Pbtgkim2DNO5Hgc0`):**
-  - **Fluxo Diário (06h00 BRT):** Aciona `POST http://127.0.0.1:8085/run-pipeline` -> Supabase (`Consultar proposicoes criticas (72h)`) -> `Aggregate` -> alerta no Telegram e boletim HTML por e-mail. Validado ao vivo na execução `ID#68` (`17,6s`, Telegram `message_id 25` mais o `messageId` do relay Brevo) e, após a correção da janela para 72h com filtro de mérito, na execução `ID#71` (`25,4s`, `10` proposições no `message_id 27`).
-  - **Digest Semanal (Segundas 08h00 BRT):** Seleciona o Top 5 da semana no Supabase, priorizando matéria substantiva, e entrega pelos dois canais. Validado ao vivo na execução `ID#67` (`3,9s`, `5` proposições no `message_id 24` mais o boletim por e-mail).
+  - **Fluxo Diário (06h00 BRT):** Aciona `POST http://127.0.0.1:8085/run-pipeline` -> Supabase (`Consultar proposicoes criticas (dia util)`) -> `Aggregate` -> alerta no Telegram e boletim HTML por e-mail. Validado ao vivo na execução `ID#68` (`17,6s`, Telegram `message_id 25` mais o `messageId` do relay Brevo) e, após o filtro de mérito, na execução `ID#71` (`25,4s`, `10` proposições no `message_id 27`), que rodou com a janela de 72h então vigente.
+  - **Digest Semanal (Segundas 08h00 BRT):** Seleciona o Top 5 da semana ISO fechada anterior no Supabase, priorizando matéria substantiva, e entrega pelos dois canais. Validado ao vivo na execução `ID#67` (`3,9s`, `5` proposições no `message_id 24` mais o boletim por e-mail).
+  - **Correção das janelas temporais:** o boletim diário por e-mail não tinha filtro de data nenhum e repetia as mesmas `6` proposições de maior similaridade todo dia. As duas CTEs (`janela_dia` e `janela_semana`) passaram a recortar o dia útil anterior e a semana ISO fechada, com recuo de `3` dias na segunda para alcançar a sexta. Detalhe e medição no item 10 do `README.md`.
 - **Evidências Visuais em `docs/prints/`:**
   - `supabase_dw_ao_vivo.png`, `boletim_email_entregue.png`, `n8n_canvas.png`, `n8n_execucao_diaria.png`, `n8n_execucao_semanal.png`, `telegram_semanal_top5.png` e `telegram_alerta_diario_1de2.png` / `telegram_alerta_diario_2de2.png`.
   - O registro nó a nó, extraído da API REST da instância, está em `docs/evidencias_execucao.md`.

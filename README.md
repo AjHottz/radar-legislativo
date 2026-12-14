@@ -108,6 +108,11 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
    - Em redes com proxy corporativo, o `certifi` embarcado no `requests` não resolve a cadeia e a coleta falha com `CERTIFICATE_VERIFY_FAILED`. Em vez de usar `verify=False` (que anula a proteção contra interceptação), `truststore.inject_into_ssl()` delega a validação ao armazenamento de certificados do sistema operacional, mantendo o TLS verificado.
 9. **Por que `ThreadPoolExecutor`, JSON bruto em `data/raw/`, Session Pooler IPv4 e `--dns-result-order=ipv4first`:**
    - `/deputados/{id}/despesas` impõe rate limit (`429`) sob concorrência: persistir JSON bruto antes da transformação garante reprocessamento offline sem nova coleta. No Windows sem rota IPv6 externa, o Session Pooler IPv4 (`aws-0-sa-east-1.pooler.supabase.com:5432`) e `NODE_OPTIONS="--dns-result-order=ipv4first"` garantem estabilidade para Postgres e Telegram API.
+10. **Defeito encontrado e corrigido: o boletim "diário" não era diário (`n8n/radar_legislativo_workflow.json`):**
+   - A consulta `Consultar dados relatorio diario` não tinha filtro de data nenhum. O `top_props` ordenava as `11.664` proposições da base inteira por similaridade temática e cortava as `6` primeiras. Como ranking e base praticamente não mudam de um dia para o outro, o boletim enviado por e-mail repetia as mesmas 6 proposições todo dia: era diário apenas no horário de disparo. O alerta do Telegram tinha janela, mas rolante de `72h`, o que fazia a mesma proposição reaparecer em até três alertas consecutivos.
+   - Tratamento adotado: duas CTEs explícitas. `janela_dia` recorta o dia útil anterior fechado, recuando `3` dias na segunda e `2` no domingo, e serve tanto ao alerta quanto ao boletim diário. `janela_semana` recorta a semana ISO anterior de segunda a domingo e serve ao Top 5 e ao boletim semanal. O `LEAST` com o último dia que de fato tem proposição estica a janela em feriado, ponte e recesso parlamentar. Os filtros comparam `data_apresentacao` (timestamptz) contra o limite convertido de data de São Paulo, e não a coluna truncada, para preservar o uso do índice `idx_fato_proposicoes_data`.
+   - Medição que fundamentou a janela, simulada sobre `21` dias corridos da base: o pool do alerta ficou entre `11` e `109` proposições em 20 dos 21 dias, folgado para o `LIMIT 10`. A exceção foi a segunda de `23/11`, cuja janela (`20` a `22/11`) cai sobre o feriado da Consciência Negra mais o fim de semana e rende `0` itens críticos. O pool do boletim semanal, medido em 6 segundas, ficou entre `692` e `2.129`, folgado para o `LIMIT 5`.
+   - Caso vazio: com janela fechada o período pode legitimamente não ter proposição alguma. Os dois boletins substituem a seção de proposições prioritárias por um aviso explícito de que a Câmara não registrou atividade no período, comportamento verificado nos dois sentidos (lista vazia produz o aviso, lista preenchida não).
 
 ---
 
@@ -184,13 +189,17 @@ Cada ramo entrega pelos **dois canais numa única execução**: alerta no Telegr
 |---|---|---|---|
 | `ID#68` | Pipeline diário completo (8 nós) | `success` em `17,6s` | Telegram `message_id 25` + `messageId` do relay Brevo |
 | `ID#67` | Consolidação semanal (7 nós) | `success` em `3,9s` | Telegram `message_id 24` + `messageId` do relay Brevo, com os `5` itens do Top 5 |
-| `ID#71` | Ramo do alerta crítico, já com a janela de 72h e o filtro de mérito (5 nós) | `success` em `25,4s` | Telegram `message_id 27`, com `10` proposições selecionadas |
+| `ID#71` | Ramo do alerta crítico, já com o filtro de mérito e a janela de 72h então vigente (5 nós) | `success` em `25,4s` | Telegram `message_id 27`, com `10` proposições selecionadas |
+| `ID#76` | Pipeline diário completo **já com a `janela_dia` corrigida** (8 nós) | `success` em `13,6s` | Telegram `message_id 30` com `10` proposições + Brevo `<202612140233.25493592592@smtp-relay.mailin.fr>`, com as `6` do boletim. Todas as `16` são de `11/12`, a sexta que é o dia útil anterior ao disparo |
+| `ID#77` | Consolidação semanal **já com a `janela_semana` corrigida** (7 nós) | `success` em `1,8s` | Telegram `message_id 31` + Brevo `<202612140235.43543379409@smtp-relay.mailin.fr>`, com os `5` itens de `30/11`, `01/12` e `04/12`, dentro da semana ISO fechada |
+
+> As execuções `ID#76` e `ID#77` foram disparadas pelo próprio agendador da instância, não por chamada manual: os dois gatilhos foram apontados para um horário imediato, o workflow reativado para o scheduler recarregar, e depois restaurados para `06h00` e segunda `08h00`. É o caminho de produção de verdade, e não um atalho de teste.
 
 ### Execução Diária (`ID#68`): ETL, camada de IA, alerta crítico e boletim por e-mail
 ![Execucao diaria no n8n](./docs/prints/n8n_execucao_diaria.png)
 
 ### Execução Semanal (`ID#67`): Top 5 da semana no Telegram e boletim por e-mail
-Repare no contador `5 items` saindo de `Consultar Top 5 semanal (7d)`: é a seleção exigida pelo RF-05, já priorizando matéria substantiva.
+Repare no contador `5 items` saindo do nó de consulta semanal, à época chamado `Consultar Top 5 semanal (7d)`: é a seleção exigida pelo RF-05, já priorizando matéria substantiva.
 
 ![Execucao semanal no n8n](./docs/prints/n8n_execucao_semanal.png)
 
