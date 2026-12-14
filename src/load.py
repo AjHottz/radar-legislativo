@@ -101,6 +101,59 @@ def upsert_dataframe(
     return total
 
 
+CADEIRAS_CAMARA = 513
+MINIMO_PARA_DESATIVAR = 500
+
+
+def deputados_ativos_do_lote(df: pd.DataFrame) -> list[int] | None:
+    """Decide quais ids ficam com `ativo = TRUE` depois do upsert de dim_deputados.
+
+    A API `/deputados` devolve apenas quem esta em exercicio no instante da
+    coleta, entao o lote e a lista de ativos. Quem saiu continua na dimensao,
+    porque `fato_despesas` referencia a linha, mas deixa de ser ativo.
+
+    Devolve `None` quando o lote nao autoriza a decisao, e nesse caso o flag
+    fica como esta:
+
+    - lote vazio: a carga rodou sem a entidade deputados (acontece de verdade,
+      o QA de 14/12/2026 traz `lidos: 0` em tres entidades). Sem este guarda,
+      um lote vazio marcaria a Camara inteira como inativa.
+    - lote menor que `MINIMO_PARA_DESATIVAR`: paginacao incompleta ou coleta
+      parcial. A Camara tem `CADEIRAS_CAMARA` cadeiras e nao opera com menos de
+      500 em exercicio, entao um lote curto e defeito de coleta, nao renovacao
+      de mandato.
+    """
+    if df.empty or "id_deputado" not in df.columns:
+        return None
+    ids = [int(valor) for valor in df["id_deputado"].dropna().unique()]
+    if len(ids) < MINIMO_PARA_DESATIVAR:
+        return None
+    return ids
+
+
+def sincronizar_ativos(engine: Engine, ids_ativos: list[int]) -> dict[str, int]:
+    """Aplica o flag `ativo` em dim_deputados a partir da lista do lote."""
+    sql = text(
+        """
+        UPDATE dim_deputados
+        SET ativo = (id_deputado = ANY(:ids))
+        WHERE ativo IS DISTINCT FROM (id_deputado = ANY(:ids))
+        """
+    )
+    with engine.begin() as conn:
+        conn.execute(sql, {"ids": ids_ativos})
+        totais = conn.execute(
+            text(
+                """
+                SELECT COUNT(1) FILTER (WHERE ativo) AS ativos
+                     , COUNT(1) FILTER (WHERE NOT ativo) AS inativos
+                FROM dim_deputados
+                """
+            )
+        ).one()
+    return {"ativos": int(totais.ativos), "inativos": int(totais.inativos)}
+
+
 def log_pipeline_execution(
     engine: Engine
     , etapa: str
@@ -187,10 +240,26 @@ def run_load(
             loaded_counts[table_name] = count
             logger.info("Carga idempotente %s: %s registros processados.", table_name, count)
 
+        ids_ativos = deputados_ativos_do_lote(dataframes.get("dim_deputados", pd.DataFrame()))
+        if ids_ativos is None:
+            logger.info(
+                "Flag `ativo` de dim_deputados preservado: o lote nao autoriza a decisao."
+            )
+        else:
+            totais_ativos = sincronizar_ativos(engine, ids_ativos)
+            loaded_counts["dim_deputados_ativos"] = totais_ativos["ativos"]
+            logger.info(
+                "dim_deputados: %s ativos e %s inativos depois da sincronizacao."
+                , totais_ativos["ativos"]
+                , totais_ativos["inativos"]
+            )
+
         entidades_qa = qa_report.get("entidades", {})
         total_lidos = sum(item.get("lidos", 0) for item in entidades_qa.values())
         total_rejeitados = sum(item.get("rejeitados", 0) for item in entidades_qa.values())
-        total_carregados = sum(loaded_counts.values())
+        # Soma so as tabelas do plano de carga: `dim_deputados_ativos` e metrica
+        # de estado da dimensao, nao linha carregada, e inflaria a auditoria.
+        total_carregados = sum(loaded_counts[nome] for nome, _ in load_plan)
 
         log_pipeline_execution(
             engine=engine

@@ -28,7 +28,7 @@
 - **Pipeline Modular em 5 Camadas ([docs/arquitetura.png](./arquitetura.png)):**
   1. **Extração Resiliente (`src/extract.py`):** Paginação `while`, backoff exponencial em HTTP 429/5xx, checkpoint retomável para 513 deputados e persistência obrigatória em `data/raw/`.
   2. **Qualidade Pandas (`src/transform.py`):** Normalização, deduplicação por chave única, correção da inversão de sinal de `valorLiquido` da API (`24.454` registros normalizados com identidade contábil validada), quarentena dos créditos reais (`276` registros) e preservação de emendas `ano = 0`.
-  3. **Data Warehouse (Supabase):** `dim_partidos` (`21`), `dim_deputados` (`516` / 27 UFs: os `513` em exercício mais `3` titulares que deixaram a cadeira dentro da janela carregada), `fato_proposicoes` (`11.664`), `fato_votacoes` (`2.905`), `fato_despesas` (`26.633` válidas, `512` deputados, `R$ 44,24 mi`) e `log_execucoes_pipeline` (auditoria de tokens e custo), com carga idempotente (`ON CONFLICT DO UPDATE`).
+  3. **Data Warehouse (Supabase):** `dim_partidos` (`21`), `dim_deputados` (`513` ativos em `516` linhas, 27 UFs batendo com a bancada; a coluna `ativo` marca quem saiu da cadeira em vez de apagar a linha, que `fato_despesas` referencia), `fato_proposicoes` (`11.664`), `fato_votacoes` (`2.905`), `fato_despesas` (`26.633` válidas, `512` deputados, `R$ 44,24 mi`) e `log_execucoes_pipeline` (auditoria de tokens e custo), com carga idempotente (`ON CONFLICT DO UPDATE`).
 
 ---
 

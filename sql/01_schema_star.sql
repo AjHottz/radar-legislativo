@@ -30,8 +30,20 @@ CREATE TABLE IF NOT EXISTS dim_deputados (
     , url_foto TEXT
     , id_legislatura INTEGER
     , uri TEXT
+    , ativo BOOLEAN NOT NULL DEFAULT TRUE
     , atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- A dimensao cobre um periodo, nao um instante: quem deixa a cadeira continua
+-- aqui, porque `fato_despesas` referencia a linha. O `ativo` marca quem a API
+-- devolveu na ultima carga, e e mantido por `src/load.py` depois do upsert.
+-- O ALTER abaixo existe porque CREATE TABLE IF NOT EXISTS nao acrescenta
+-- coluna em tabela que ja existe, e este DDL roda inteiro a cada carga.
+ALTER TABLE dim_deputados
+    ADD COLUMN IF NOT EXISTS ativo BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE INDEX IF NOT EXISTS idx_dim_deputados_ativo
+    ON dim_deputados (ativo);
 
 CREATE INDEX IF NOT EXISTS idx_dim_deputados_partido
     ON dim_deputados (sigla_partido);

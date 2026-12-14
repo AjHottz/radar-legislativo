@@ -68,20 +68,26 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 | Tabela | Tipo | Chave Primária | Relacionamentos | Volume Verificado |
 |---|---|---|---|---|
 | `dim_partidos` | Dimensão | `id_partido` (`INTEGER`) | Referência lógica por `dim_deputados.id_partido` | `21` |
-| `dim_deputados` | Dimensão | `id_deputado` (`INTEGER`) | Pai de `fato_despesas` (`FK id_deputado -> dim_deputados.id_deputado`) | `516` (27 UFs, ver nota abaixo) |
+| `dim_deputados` | Dimensão | `id_deputado` (`INTEGER`) | Pai de `fato_despesas` (`FK id_deputado -> dim_deputados.id_deputado`) | `513` ativos (27 UFs) em `516` linhas, ver nota abaixo |
 | `fato_proposicoes` | Fato | `id_proposicao` (`BIGINT`) | Referenciada logicamente por `fato_votacoes.id_proposicao` | `11.664` (100% com tema e resumo de IA) |
 | `fato_votacoes` | Fato | `id_votacao` (`VARCHAR(100)`) | Referência lógica indexada `id_proposicao` (sem FK bloqueante) | `2.905` |
 | `fato_despesas` | Fato | `id_despesa` (`BIGSERIAL`) | `FK id_deputado -> dim_deputados(id_deputado)` + `UNIQUE uq_despesa_doc` | `26.633` (`512` deputados, `R$ 44,24 mi`) |
 | `log_execucoes_pipeline` | Governança | `id_execucao` (`BIGSERIAL`) | Auditoria de tokens e custo por execução de ETL e IA | custo medido acumulado em `custo_estimado_usd` |
 
-> **Por que `516` deputados e não `513`.** A Câmara tem `513` cadeiras, e o endpoint `/deputados` devolve exatamente `513` registros a cada chamada: são os parlamentares em exercício naquele instante, e o QA da carga de hoje registra isso em `data/cache/transform_qa_2026-12-14.json` (`dim_deputados.lidos: 513`). `dim_deputados` não é um instante, é a união das cargas idempotentes do período, então acumula quem passou pela cadeira. A conferência por `atualizado_em` isola os `3` excedentes: `513` linhas foram renovadas na carga de `14/12/2026` e `3` pararam de ser devolvidas pela API depois de `27/11/2026`, que são `Alex Santana` (BA, Republicanos), `Eunício Oliveira` (CE, MDB) e `José Guimarães` (CE, PT). O excedente por UF fecha no mesmo lugar: BA com `40` para `39` cadeiras e CE com `24` para `22`.
+> **`513` deputados ativos em `516` linhas: a coluna `ativo`.** A Câmara tem `513` cadeiras, e o endpoint `/deputados` devolve exatamente `513` registros a cada chamada, que são os parlamentares em exercício no instante da coleta (o QA da carga registra isso em `data/cache/transform_qa_2026-12-14.json`, `dim_deputados.lidos: 513`). A dimensão, porém, cobre um período, não um instante: ela acumula quem passou pela cadeira, porque `fato_despesas` referencia a linha por chave estrangeira e apagar o registro levaria a despesa junto.
 >
-> Note a direção do efeito: os `3` excedentes são os titulares que saíram, não os suplentes. Os suplentes que assumiram estão dentro dos `513` atuais, porque a API passou a devolvê-los. Reduzir a dimensão para `513` exigiria apagar os `3` que de fato exerceram mandato na janela carregada, e `Eunício Oliveira` tem `2` lançamentos de cota (`R$ 1.249,25`) em `fato_despesas`, o que quebraria a integridade referencial. Por isso a dimensão guarda `516` e a métrica de cobertura da cota fala em `512` deputados, que são os que registraram despesa (`4` dos `516` não têm nenhum lançamento no período).
+> A saída não é escolher entre os dois números, é marcar o estado. `dim_deputados.ativo` (`BOOLEAN NOT NULL DEFAULT TRUE`) guarda quem a API devolveu na última carga, e `src/load.py` o mantém logo depois do upsert, com um `UPDATE dim_deputados SET ativo = (id_deputado = ANY(:ids))` sobre a lista do próprio lote. Nada é excluído: a dimensão tem `516` linhas, `513` com `ativo = true` e `3` com `ativo = false`.
+>
+> Os `3` inativos são `Alex Santana` (BA, Republicanos), `Eunício Oliveira` (CE, MDB) e `José Guimarães` (CE, PT), titulares que deixaram a cadeira dentro da janela carregada. Note a direção do efeito: os excedentes são quem saiu, não os suplentes, que estão dentro dos `513` ativos porque a API passou a devolvê-los. A conferência que fecha o argumento é por UF: contando só os ativos, as `27` UFs batem exatamente com a sua bancada (BA com `39`, CE com `22`), sendo que antes do flag BA aparecia com `40` e CE com `24`.
+>
+> **Guarda contra lote parcial.** `deputados_ativos_do_lote()` devolve `None` e preserva o flag quando o lote vem vazio (a carga rodou sem a entidade deputados, o que acontece de verdade: o QA de `14/12/2026` traz `lidos: 0` em três entidades) ou quando traz menos de `500` registros, que seria paginação incompleta e não renovação de mandato. Sem esse guarda, uma coleta falha marcaria a Câmara inteira como inativa.
+>
+> **Efeito nas métricas de cota.** `fato_despesas` cobre `512` deputados distintos, que se dividem em `511` ativos mais `1` inativo (`Eunício Oliveira`, com `2` lançamentos somando `R$ 1.249,25`). Os `4` sem nenhum lançamento no período se dividem em `2` ativos e `2` inativos. Por isso o boletim fala em `513` deputados ativos no cabeçalho e em `512` deputados cobertos na seção de cota: são recortes diferentes, não divergência.
 
 ### Detalhamento das Colunas por Tabela
 
 - **`dim_partidos`:** `id_partido` (PK), `sigla`, `nome`, `uri`, `atualizado_em`.
-- **`dim_deputados`:** `id_deputado` (PK), `nome`, `id_partido`, `sigla_partido`, `sigla_uf`, `email`, `url_foto`, `id_legislatura`, `uri`, `atualizado_em` (índices em `sigla_partido` e `sigla_uf`).
+- **`dim_deputados`:** `id_deputado` (PK), `nome`, `id_partido`, `sigla_partido`, `sigla_uf`, `email`, `url_foto`, `id_legislatura`, `uri`, `ativo` (`BOOLEAN NOT NULL DEFAULT TRUE`, mantido pela carga), `atualizado_em` (índices em `sigla_partido`, `sigla_uf` e `ativo`).
 - **`fato_proposicoes`:** `id_proposicao` (PK), `sigla_tipo`, `cod_tipo`, `numero`, `ano`, `ementa`, `data_apresentacao`, `uri`, `tema_ia`, `similaridade_tema` (`NUMERIC(6,4)`), `resumo_executivo`, `embedding` (`VECTOR(1536)`), `processado_ia_em`, `atualizado_em` (índices em `data_apresentacao DESC` e `tema_ia`).
 - **`fato_votacoes`:** `id_votacao` (PK), `id_proposicao`, `proposicao_objeto`, `uri_proposicao_objeto`, `data_votacao`, `data_hora_registro`, `sigla_orgao`, `descricao`, `aprovacao`, `uri`, `atualizado_em` (índices em `data_hora_registro DESC` e `id_proposicao`).
 - **`fato_despesas`:** `id_despesa` (PK), `id_deputado` (FK -> `dim_deputados`), `ano`, `mes`, `tipo_despesa`, `tipo_documento`, `cod_documento`, `num_documento`, `data_documento`, `nome_fornecedor`, `cnpj_cpf_fornecedor`, `valor_documento` (`CHECK >= 0`), `valor_liquido` (`CHECK >= 0`), `valor_glosa` (`CHECK >= 0`), `parcela`, `url_documento`, `sinal_corrigido` (`BOOLEAN`), `atualizado_em` + `UNIQUE (id_deputado, cod_documento, num_documento, parcela, valor_liquido)`.
@@ -262,14 +268,18 @@ python src\check_env.py
 
 ### Testes Automatizados
 
-A suíte cobre `transform_despesas`, que concentra a regra mais delicada do pipeline: a normalização do sinal invertido que a API da Câmara aplica a `valorLiquido` (descoberta 6 acima). São 16 testes, incluindo a identidade contábil com glosa, a tolerância de centavos, créditos reais que devem continuar rejeitados, deduplicação e quarentena.
+São `28` testes sobre as duas regras mais delicadas do pipeline.
+
+`tests/test_transform_despesas.py` (`16` testes) cobre a normalização do sinal invertido que a API da Câmara aplica a `valorLiquido` (descoberta 6 acima), incluindo a identidade contábil com glosa, a tolerância de centavos, créditos reais que devem continuar rejeitados, deduplicação e quarentena.
+
+`tests/test_deputados_ativos.py` (`12` testes) cobre `deputados_ativos_do_lote()`, que decide quem fica com `ativo = true` em `dim_deputados`. O foco está nos casos em que a decisão deve ser recusada: lote vazio, `DataFrame` sem a coluna e lote abaixo de `500` registros, além da normalização de ids duplicados e nulos e do cenário de troca de cadeira (o titular sai da lista, o suplente entra).
 
 ```powershell
 pip install -r requirements-dev.txt
 python -m pytest tests -v
 ```
 
-Para confirmar que a suíte de fato protege a regra, e não apenas acompanha o código, foi feito um teste de mutação: trocar a identidade contábil por um `abs()` cego derruba `5` dos `16` testes, entre eles o que garante que crédito real continua rejeitado.
+Para confirmar que a suíte de fato protege as regras, e não apenas acompanha o código, foram feitos dois testes de mutação: trocar a identidade contábil por um `abs()` cego derruba `5` testes de despesas, entre eles o que garante que crédito real continua rejeitado; remover o guarda de lote parcial do flag `ativo` derruba `4` testes de deputados, entre eles os que impedem que uma coleta incompleta marque a Câmara inteira como inativa.
 
 ### Execução do Pipeline
 ```powershell
@@ -298,8 +308,9 @@ O Data Warehouse está ativo no projeto Supabase **`radar-legislativo`** (`https
 
 - **Proposições classificadas e resumidas por IA:**
   [Consultar `fato_proposicoes` (Top 10 com IA)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/fato_proposicoes?select=id_proposicao,sigla_tipo,numero,ano,tema_ia,similaridade_tema,resumo_executivo,data_apresentacao&tema_ia=not.is.null&resumo_executivo=not.is.null&order=similaridade_tema.desc&limit=10&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
-- **Deputados (`516` registros):**
-  [Consultar `dim_deputados` (amostra 20)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_deputados?select=id_deputado,nome,sigla_partido,sigla_uf,email&order=nome.asc&limit=20&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
+- **Deputados ativos (`513` de `516` linhas):**
+  [Consultar `dim_deputados` (ativos, amostra 20)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_deputados?select=id_deputado,nome,sigla_partido,sigla_uf,email,ativo&ativo=eq.true&order=nome.asc&limit=20&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
+  · [Conferir os `3` inativos](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_deputados?select=id_deputado,nome,sigla_partido,sigla_uf,ativo,atualizado_em&ativo=eq.false&order=nome.asc&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
 - **Partidos (`21` registros):**
   [Consultar `dim_partidos`](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_partidos?select=id_partido,sigla,nome&order=sigla.asc&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
 - **Votações (`2.905` registros):**
@@ -312,7 +323,8 @@ O Data Warehouse está ativo no projeto Supabase **`radar-legislativo`** (`https
 ```sql
 -- 1. Auditoria de volume por tabela
 SELECT 'dim_partidos' AS tabela, COUNT(1) AS total FROM public.dim_partidos
-UNION ALL SELECT 'dim_deputados', COUNT(1) FROM public.dim_deputados
+UNION ALL SELECT 'dim_deputados (linhas)', COUNT(1) FROM public.dim_deputados
+UNION ALL SELECT 'dim_deputados (ativos)', COUNT(1) FROM public.dim_deputados WHERE ativo
 UNION ALL SELECT 'fato_proposicoes', COUNT(1) FROM public.fato_proposicoes
 UNION ALL SELECT 'fato_votacoes', COUNT(1) FROM public.fato_votacoes
 UNION ALL SELECT 'fato_despesas', COUNT(1) FROM public.fato_despesas

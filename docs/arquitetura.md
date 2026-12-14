@@ -39,6 +39,7 @@ erDiagram
         varchar email
         text url_foto
         int id_legislatura
+        boolean ativo
     }
     fato_proposicoes {
         bigint id_proposicao PK
