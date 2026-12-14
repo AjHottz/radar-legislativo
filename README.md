@@ -65,11 +65,13 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 | Tabela | Tipo | Chave Primária | Relacionamentos | Volume Verificado |
 |---|---|---|---|---|
 | `dim_partidos` | Dimensão | `id_partido` (`INTEGER`) | Referência lógica por `dim_deputados.id_partido` | `21` |
-| `dim_deputados` | Dimensão | `id_deputado` (`INTEGER`) | Pai de `fato_despesas` (`FK id_deputado -> dim_deputados.id_deputado`) | `513` (27 UFs) |
+| `dim_deputados` | Dimensão | `id_deputado` (`INTEGER`) | Pai de `fato_despesas` (`FK id_deputado -> dim_deputados.id_deputado`) | `516` (27 UFs, ver nota abaixo) |
 | `fato_proposicoes` | Fato | `id_proposicao` (`BIGINT`) | Referenciada logicamente por `fato_votacoes.id_proposicao` | `11.664` (100% com tema e resumo de IA) |
 | `fato_votacoes` | Fato | `id_votacao` (`VARCHAR(100)`) | Referência lógica indexada `id_proposicao` (sem FK bloqueante) | `2.905` |
 | `fato_despesas` | Fato | `id_despesa` (`BIGSERIAL`) | `FK id_deputado -> dim_deputados(id_deputado)` + `UNIQUE uq_despesa_doc` | `26.633` (`512` deputados, `R$ 44,24 mi`) |
 | `log_execucoes_pipeline` | Governança | `id_execucao` (`BIGSERIAL`) | Auditoria de tokens e custo por execução de ETL e IA | custo medido acumulado em `custo_estimado_usd` |
+
+> **Por que `516` deputados e não `513`.** A Câmara tem `513` cadeiras, mas `dim_deputados` descreve um intervalo de tempo, não um instante. No período carregado houve posse de suplentes, então `516` parlamentares distintos exerceram mandato. Reduzir para `513` exigiria descartar gente que de fato gerou despesa de cota, o que quebraria a integridade referencial de `fato_despesas`.
 
 ### Detalhamento das Colunas por Tabela
 
@@ -253,7 +255,7 @@ O Data Warehouse está ativo no projeto Supabase **`radar-legislativo`** (`https
 
 - **Proposições classificadas e resumidas por IA:**
   [Consultar `fato_proposicoes` (Top 10 com IA)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/fato_proposicoes?select=id_proposicao,sigla_tipo,numero,ano,tema_ia,similaridade_tema,resumo_executivo,data_apresentacao&tema_ia=not.is.null&resumo_executivo=not.is.null&order=similaridade_tema.desc&limit=10&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
-- **Deputados (`513` registros):**
+- **Deputados (`516` registros):**
   [Consultar `dim_deputados` (amostra 20)](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_deputados?select=id_deputado,nome,sigla_partido,sigla_uf,email&order=nome.asc&limit=20&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
 - **Partidos (`21` registros):**
   [Consultar `dim_partidos`](https://pibefrkcgoplmvkpagda.supabase.co/rest/v1/dim_partidos?select=id_partido,sigla,nome&order=sigla.asc&apikey=sb_publishable_NKXwI7Jt5dln-K7zsF6v8Q_1dq8znhP)
