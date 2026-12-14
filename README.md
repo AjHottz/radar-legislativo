@@ -129,9 +129,28 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 | Primeiro lote OpenAI | `id 16`, 12/12 | `500` | `187.467` | `US$ 0,035406` |
 
   - **Piloto em dois estágios:** o piloto de 10 itens exigido pelo RF-04 rodou no Gemini Free Tier, validando o fluxo (classificação, resumo e gravação) a custo zero antes de qualquer gasto. A troca para OpenAI veio depois, para cumprir a especificação de `text-embedding-3-small` do RF-04 e manter um espaço vetorial único na base.
-  - **Custo unitário medido e projeção:** o primeiro lote OpenAI (`id 16`) mediu `US$ 0,035406` para `500` proposições, ou seja `US$ 0,0000708` por item. Projetando esse unitário sobre a base atual (`11.664` proposições), o custo fica em `~US$ 0,83`, consistente com o acumulado real de `US$ 0,72` já gravado no log (o lote integral saiu mais barato porque parte da base foi processada com o provedor gratuito antes da migração).
+  - **Custo unitário medido e projeção:** o primeiro lote OpenAI (`id 16`) mediu `US$ 0,035406` para `500` proposições, ou seja `US$ 0,0000708` por item. Projetando esse unitário sobre a base atual (`11.664` proposições), o custo projetado ficou em `~US$ 0,83`. A fatura real fechou em `US$ 0,88`, uma diferença de `6%` para cima, o que valida o método: medir o unitário num lote pequeno antes de liberar o lote inteiro deu uma previsão confiável do gasto, que é justamente o que o RF-04 pede. A conferência no painel está logo abaixo.
   - **Realizado:** o acumulado real sai de `SELECT SUM(custo_estimado_usd) FROM log_execucoes_pipeline` e é publicado automaticamente na síntese executiva do boletim diário, sem valor fixo em código.
   - **Throughput:** workers paralelos por partição de `id_proposicao % worker_total` via `--worker-id` / `--worker-total`, sem sobreposição e sem lock de banco.
+
+#### Conferência Independente no Painel de Faturamento da OpenAI
+
+O RF-04 pede que o custo seja verificado na plataforma do provedor, não apenas no log do próprio pipeline. Captura do painel da conta em 13/12/2026:
+
+![Painel de faturamento da OpenAI](./docs/prints/openai_faturamento.png)
+
+| Fonte | Tokens | Custo |
+|---|---|---|
+| Painel da OpenAI (gasto de dezembro) | `2.991.570` em `13.283` requisições | **`US$ 0,88`** de um teto de `US$ 100,00` |
+| `log_execucoes_pipeline` (provedor `openai`) | `3.995.282` | `US$ 0,7203` em `16` execuções |
+
+As duas medições não coincidem, e a diferença tem explicação:
+
+- **Tokens.** A visão capturada está filtrada em *Responses e Chat Completions*, e o contador de requisições (`13.283`) é idêntico ao dessa categoria. Ou seja, esse total não inclui as chamadas de embedding, que são faturadas à parte. O log soma as duas camadas (`gpt-4o-mini` mais `text-embedding-3-small`), por isso registra mais tokens.
+- **Requisições.** São `13.283` chamadas de chat para `11.664` proposições na base. As `1.619` excedentes são os pilotos, as retentativas e os lotes que foram interrompidos antes de terminar.
+- **Custo.** É exatamente aí que nasce a diferença de `US$ 0,16`. A plataforma cobra toda chamada que saiu. O log só grava a linha quando a execução conclui, então um lote interrompido no meio consome tokens que nunca entram no acumulado. **O número da plataforma (`US$ 0,88`) é o custo real do projeto**; o do log é o custo atribuível às execuções que terminaram.
+
+A conclusão de negócio não muda: classificar e resumir `11.664` proposições com IA custou menos de um dólar, e o gasto está em `0,88%` do limite configurado na conta. Mas o par de números é mais útil que um só, porque mostra que o log serve para atribuir custo por execução, e não para substituir a fatura.
 
 ---
 

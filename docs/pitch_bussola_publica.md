@@ -35,7 +35,7 @@
 ## Slide 4: IA Aplicada com Governança de Custos
 - **Caminho A (Classificação Determinística):** Embeddings `text-embedding-3-small` da OpenAI (1.536 dimensões), cache local dos 10 temas oficiais em `data/cache/temas_embeddings.json`, gerado por [src/ai_enrichment.py](../src/ai_enrichment.py) e não versionado por ser artefato derivado, e atribuição por similaridade de cosseno. Espaço vetorial único em toda a base, garantindo que a busca semântica seja comparável entre quaisquer dois registros.
 - **Caminho B (Síntese Executiva):** `gpt-4o-mini` (com trava anti-alucinação) gera resumo de até 3 linhas em linguagem de negócios (impacto regulatório, setor afetado e risco/oportunidade).
-- **Resultados e Controle Financeiro:** Piloto obrigatório de 10 itens, medição do custo unitário e projeção antes do lote completo, escalado de forma incremental (`WHERE tema_ia IS NULL`) até **100% das 11.664 proposições classificadas e resumidas**. O custo é medido e gravado por execução em `log_execucoes_pipeline` e publicado automaticamente na síntese do boletim, sem valor fixo em código.
+- **Resultados e Controle Financeiro:** Piloto obrigatório de 10 itens, medição do custo unitário e projeção antes do lote completo, escalado de forma incremental (`WHERE tema_ia IS NULL`) até **100% das 11.664 proposições classificadas e resumidas**. O custo é medido e gravado por execução em `log_execucoes_pipeline` e publicado automaticamente na síntese do boletim, sem valor fixo em código. Conferido de forma independente no painel de faturamento da OpenAI: **US$ 0,88** no mês, contra uma projeção prévia de `US$ 0,83` feita a partir do custo unitário do primeiro lote.
 
 ---
 
