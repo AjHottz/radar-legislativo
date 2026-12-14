@@ -23,10 +23,11 @@ As credenciais (Postgres, Telegram API e Brevo) são referenciadas por nome e fi
 1. **Ingestão Diária + Alerta Crítico (06h00 BRT):**
    - `Agendar pipeline diario 06h` -> dispara diariamente às 06:00 (`America/Sao_Paulo`).
    - `Executar pipeline Python (8085)` -> envia `POST http://127.0.0.1:8085/run-pipeline` para [webhook_runner.py](../src/webhook_runner.py) (`days=2`, `limit=1000`, sem retry para nao duplicar pipeline).
-   - `Consultar proposicoes criticas (dia util)` -> seleciona proposições dos temas monitorados (`Tecnologia, Dados e Inteligência Artificial`, `Sistema Tributário e Fiscal`, `Economia, Mercado Financeiro e Regulação`), com duas regras que vieram da observação do alerta em produção:
+   - `Consultar proposicoes do dia util` -> aplica a **regra única de seleção** (ver o quadro no fim desta seção), com duas travas que vieram da observação do alerta em produção:
      - **Janela do dia útil anterior, pela CTE `janela_dia`.** Primeiro o alerta usava 24h e saía vazio toda segunda, porque a Câmara não senta no fim de semana. A correção seguinte foi para 72h rolantes, o que resolveu a segunda mas fez a mesma proposição reaparecer em até três alertas consecutivos. A versão atual recorta o dia útil anterior fechado, recuando três dias na segunda (para alcançar a sexta e varrer junto o fim de semana) e dois no domingo. Medido sobre 21 dias corridos da base, o pool do alerta ficou entre 11 e 109 proposições, folgado para o `LIMIT 10`.
      - **Nada de esticar a janela quando não há atividade.** Uma versão intermediária recuava o início até o último dia que tivesse proposição, para nunca mandar boletim vazio. Isso reintroduzia o defeito original em escala menor: durante o recesso parlamentar o início ficaria congelado no último dia útil e o boletim repetiria as mesmas proposições todo dia por semanas. Feriado, ponte e recesso agora produzem janela vazia mesmo: o alerta do Telegram simplesmente não dispara (sem itens, os nós seguintes não executam) e o e-mail troca a seção de proposições por um aviso explícito.
-     - **Exclui trâmite sem mérito.** Quando a ementa é puramente procedimental, a trava anti-alucinação faz o modelo responder que se trata de trâmite sem mérito descrito. A classificação está certa, mas não é matéria acionável: sem esse filtro, o alerta saía com a mesma frase repetida em quatro dos cinco itens.
+     - **Exclui trâmite, em duas camadas.** A primeira é estrutural e corta por `sigla_tipo`, deixando passar só matéria legislativa de fato (`PL`, `PLP`, `PEC`, `MPV`, `PDL`, `PDC`, `PLV`). Parecer (`PAR`), substitutivo (`SBT`, `SBT-A`), relatório (`PRL`), requerimento (`REQ`, `RIC`), indicação (`INC`) e emenda (`EMC`, `EMP`, `EMR`) são trâmite interno de comissão. A segunda é textual e descarta resumo em que o modelo avisa que a ementa não descreve o mérito.
+     - **Por que a camada textual não basta sozinha.** Ela foi a primeira tentativa e vaza, porque depende da redação do modelo, que varia: pega "puramente procedimental" mas deixa passar "estritamente procedimental". Medido na base, escapavam `92%` dos `SBT`, `97%` dos `INC`, `84%` dos `RIC` e `81%` dos `EMC`. Na prática, metade do alerta diário saía como `PAR 1/0` e `SBT-A 1/0`, que nem número útil têm (pareceres chegam da API com `numero = 1` e `ano = 0`). A sigla vem estruturada da API e não depende de texto gerado, então o corte por tipo resolve de vez. O pool sobrevive com folga: medido em 14 dias úteis, ficou entre `17` e `82` itens para um `LIMIT` de `10`.
    - `Enviar somente em dia util` -> nó `IF` com `{{ $now.weekday }} <= 5` (Luxon: 1 é segunda, 7 é domingo, no fuso `America/Sao_Paulo` do workflow). **Por que ele existe:** mesmo com a janela do dia útil anterior, sem o gate o sábado mandaria a sexta, o domingo mandaria sexta e sábado, e a segunda mandaria os três, ou seja, a sexta sairia em três boletins seguidos. O gatilho continua diário de propósito, para que a ingestão não perca o que a Câmara protocola na sexta à tarde; apenas o envio é barrado. A saída falsa não leva a lugar nenhum.
    - `Agregar alertas criticos` + `Enviar alerta diario Telegram` -> consolida em HTML e envia o alerta no Telegram quando há correspondência.
    - `Consultar dados relatorio diario` -> monta o payload do boletim executivo (KPIs, termômetro temático, proposições prioritárias, votações e despesas da cota). O `top_props` usa a mesma CTE `janela_dia` do alerta. **Esta consulta não tinha filtro de data nenhum:** ordenava as 11.664 proposições da base inteira por similaridade e cortava as 6 primeiras, de modo que o boletim "diário" repetia as mesmas 6 proposições todo dia. Era diário apenas no horário de disparo.
@@ -34,9 +35,28 @@ As credenciais (Postgres, Telegram API e Brevo) são referenciadas por nome e fi
 
 2. **Digest Semanal Executivo (Segunda-feira 08h00 BRT):**
    - `Agendar resumo semanal Seg 08h` -> dispara semanalmente às segundas-feiras às 08:00 (`America/Sao_Paulo`).
-   - `Consultar Top 5 semanal (semana anterior)` -> seleciona as 5 proposições mais relevantes da última semana completa, de **domingo a sábado**, pela CTE `janela_semana`. Antes eram 7 dias rolantes contados do instante do disparo, que invadiam a própria segunda de manhã. Rodando na segunda `14/12`, a janela é `06/12` a `12/12`. A ordenação prioriza matéria substantiva (`PL`, `PLP`, `PEC`, `MPV`) antes da similaridade temática, para que o boletim não seja tomado por parecer, substitutivo e requerimento de documento, que são trâmite interno.
+   - `Consultar Top 5 semanal (semana anterior)` -> aplica a mesma regra única, recortando a última semana completa de **domingo a sábado** pela CTE `janela_semana`. Antes eram 7 dias rolantes contados do instante do disparo, que invadiam a própria segunda de manhã. Rodando na segunda `14/12`, a janela é `06/12` a `12/12`. A ordenação prioriza matéria substantiva (`PL`, `PLP`, `PEC`, `MPV`) antes da similaridade temática, para que o boletim não seja tomado por parecer, substitutivo e requerimento de documento, que são trâmite interno.
    - `Agregar Top 5 semanal` + `Enviar resumo semanal Telegram` -> consolida o Top 5 em HTML e envia o boletim no Telegram.
    - `Consultar dados relatorio semanal` + `Gerar HTML relatorio semanal` + `Enviar relatorio semanal Brevo` -> mesmo boletim executivo do diário, com o `top_props` recortado pela CTE `janela_semana`. Os KPIs de contexto do painel (`proposicoes_7d`, `votacoes_7d`) seguem como janela rolante de 7 dias de propósito: são indicadores de volume recente, não a seleção editorial do boletim.
+
+> **A regra única de seleção.** Os quatro nós de consulta (alerta e boletim, diário e semanal) usam exatamente o mesmo `WHERE` e o mesmo `ORDER BY`, variando só a janela e o `LIMIT`. Telegram e e-mail da mesma periodicidade entregam a mesma lista, na mesma ordem:
+>
+> ```sql
+> WHERE tema_ia IS NOT NULL
+>   AND resumo_executivo IS NOT NULL
+>   AND sigla_tipo IN ('PL', 'PLP', 'PEC', 'MPV', 'PDL', 'PDC', 'PLV')
+>   AND resumo_executivo NOT ILIKE '%sem m_rito detalhado%'
+>   AND resumo_executivo NOT ILIKE '%puramente procedimental%'
+>   AND resumo_executivo NOT ILIKE '%mero tr_mite%'
+>   AND resumo_executivo NOT ILIKE '%tramita__o/parecer%'
+>   AND <janela_dia | janela_semana>
+> ORDER BY <os 3 temas monitorados primeiro>
+>   , <PL/PLP/PEC/MPV antes de PDL/PDC/PLV>
+>   , similaridade_tema DESC NULLS LAST
+> LIMIT <10 no diario | 5 no semanal>
+> ```
+>
+> Antes disso cada canal selecionava à sua maneira: o alerta restringia a 4 temas e filtrava mérito, o boletim abria todos os temas e não filtrava nada, e as ordenações divergiam em quase todos os nós. O mesmo dia podia render listas diferentes no Telegram e no e-mail.
 
 > **As duas janelas do workflow.** `janela_dia` recorta o dia útil anterior fechado e serve ao alerta e ao boletim diário. `janela_semana` recorta a última semana completa de domingo a sábado e serve ao Top 5 e ao boletim semanal. As duas comparam `data_apresentacao` (timestamptz) contra o limite convertido de data de São Paulo, e não a data truncada da coluna, para que o índice `idx_fato_proposicoes_data` continue sendo usado. O recorte é sempre pela data de apresentação, nunca pela de processamento: um reprocessamento em lote da base antiga não pode virar alerta.
 
