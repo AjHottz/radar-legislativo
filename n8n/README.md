@@ -8,10 +8,15 @@ A cópia versionada não carrega destinatários reais nem identificadores de con
 
 | Nó | Campo | Valor no repositório | O que preencher |
 |---|---|---|---|
+| `Enviar relatorio diario Brevo` e `Enviar relatorio semanal Brevo` | `sender` | `remetente@seudominio.com` | O endereço remetente verificado na sua conta Brevo |
 | `Enviar relatorio diario Brevo` e `Enviar relatorio semanal Brevo` | `recipients` | `destinatario1@exemplo.com; destinatario2@exemplo.com` | E-mails separados por `;` |
 | `Enviar alerta diario Telegram` e `Enviar resumo semanal Telegram` | `chatId` | `SEU_CHAT_ID_TELEGRAM` | O id numérico do seu chat ou grupo |
 
+Esses três campos são de ambiente, não de código: mudam conforme quem roda o fluxo, e por isso nenhum deles carrega valor real na cópia versionada. Endereço de e-mail em repositório público é colhido por robô de spam, e o `chatId` identifica uma conversa privada.
+
 As credenciais (Postgres, Telegram API e Brevo) são referenciadas por nome e ficam no cofre da própria instância n8n: nenhum segredo trafega neste arquivo.
+
+> **Por que não no `.env` do projeto.** O `.env` da raiz é lido por `src/config.py`, ou seja, pelo pipeline Python. Os nós Brevo e Telegram executam dentro do n8n, que não enxerga esse arquivo. O valor real vive no cofre e nos parâmetros da própria instância, e o script de sincronização do repositório para a instância preserva os três campos em vez de sobrescrevê-los com os marcadores.
 
 ## Fluxos Incluídos no JSON
 
