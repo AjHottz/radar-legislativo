@@ -48,8 +48,11 @@ API Camara v2 (/partidos, /deputados, /proposicoes, /votacoes, /despesas)
    |
    v
 [Orquestracao n8n - n8n/radar_legislativo_workflow.json + src/webhook_runner.py]
-   - Cron diario 06h00 BRT -> Runner HTTP 8085 -> Alerta critico (Telegram HTML) + Relatorio executivo HTML por e-mail (Brevo)
-   - Cron semanal Seg 08h00 BRT -> Digest Top 5 da semana (Telegram HTML) + Boletim semanal HTML por e-mail (Brevo)
+   - Cron diario 06h00 BRT -> Runner HTTP 8085 -> IF "Enviar somente em dia util" (seg a sex)
+       -> Alerta critico (Telegram HTML) + Relatorio executivo HTML por e-mail (Brevo)
+       -> janela: dia util anterior (na segunda, alcanca a sexta)
+   - Cron semanal Seg 08h00 BRT -> Digest Top 5 (Telegram HTML) + Boletim semanal HTML por e-mail (Brevo)
+       -> janela: ultima semana completa, de domingo a sabado
 ```
 
 Diagramas Mermaid adicionais em [docs/arquitetura.md](./docs/arquitetura.md).
@@ -113,6 +116,7 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
    - Tratamento adotado: duas CTEs explícitas. `janela_dia` recorta o dia útil anterior fechado, recuando `3` dias na segunda (para alcançar a sexta e varrer junto o fim de semana) e `2` no domingo, e serve tanto ao alerta quanto ao boletim diário. `janela_semana` recorta a última semana completa de **domingo a sábado**: rodando na segunda `14/12`, a janela é `06/12` a `12/12`. Os filtros comparam `data_apresentacao` (timestamptz) contra o limite convertido de data de São Paulo, e não a coluna truncada, para preservar o uso do índice `idx_fato_proposicoes_data`.
    - **Um gate de dia útil, não só a janela.** A janela sozinha não basta: o sábado mandaria a sexta, o domingo mandaria sexta e sábado, e a segunda mandaria os três, de modo que a sexta sairia em três boletins seguidos, que é justamente o defeito das 72h rolantes. O nó `Enviar somente em dia util` (`IF` com `{{ $now.weekday }} <= 5`) barra o envio no fim de semana. O gatilho continua diário de propósito, para que a ingestão não perca o que a Câmara protocola na sexta à tarde: o gate fica **depois** do nó de ingestão, não antes.
    - **Por que não existe recuo de segurança para período sem atividade.** Uma versão intermediária recuava o início da janela até o último dia que tivesse proposição, para nunca mandar boletim vazio. Isso reintroduzia o defeito original em escala menor: durante o recesso parlamentar o início ficaria congelado no último dia útil e o boletim repetiria as mesmas proposições todo dia por semanas. Feriado, ponte e recesso agora produzem janela vazia mesmo, o que é o retrato fiel do fato: a Câmara não trabalhou. O alerta do Telegram simplesmente não dispara (sem itens, os nós seguintes não executam) e o e-mail troca a seção de proposições por um aviso explícito, comportamento verificado nos dois sentidos (lista vazia produz o aviso, lista preenchida não).
+   - **Comportamento da janela vazia, verificado e não suposto.** Para confirmar que período sem atividade não gera alerta com conteúdo indefinido, foi criado um workflow descartável na própria instância, com um nó Postgres `v2.8` em `executeQuery` rodando `SELECT ... WHERE false` seguido de um `Aggregate`. Na execução `ID#80`, a consulta emitiu `0` itens e **o `Aggregate` não chegou a executar**: o ramo para sozinho, que é exatamente o desejado. O workflow de teste foi removido em seguida.
    - Medição que fundamentou a janela, simulada sobre `21` dias corridos da base: o pool do alerta ficou entre `11` e `109` proposições em 20 dos 21 dias, folgado para o `LIMIT 10`. A exceção foi a segunda de `23/11`, cuja janela (`20` a `22/11`) cai sobre o feriado da Consciência Negra mais o fim de semana e rende `0` itens críticos, caso em que o alerta corretamente não sai. O pool do boletim semanal, medido em 6 janelas, ficou entre `692` e `2.129`, folgado para o `LIMIT 5`.
 
 ---
@@ -193,7 +197,7 @@ Cada ramo entrega pelos **dois canais numa única execução**: alerta no Telegr
 | `ID#68` | Pipeline diário completo (8 nós) | `success` em `17,6s` | Telegram `message_id 25` + `messageId` do relay Brevo |
 | `ID#67` | Consolidação semanal (7 nós) | `success` em `3,9s` | Telegram `message_id 24` + `messageId` do relay Brevo, com os `5` itens do Top 5 |
 | `ID#71` | Ramo do alerta crítico, já com o filtro de mérito e a janela de 72h então vigente (5 nós) | `success` em `25,4s` | Telegram `message_id 27`, com `10` proposições selecionadas |
-| `ID#76` | Pipeline diário completo **já com a `janela_dia` corrigida** (8 nós) | `success` em `13,6s` | Telegram `message_id 30` com `10` proposições + Brevo `<202612140233.25493592592@smtp-relay.mailin.fr>`, com as `6` do boletim. Todas as `16` são de `11/12`, a sexta que é o dia útil anterior ao disparo |
+| `ID#76` | Pipeline diário, primeira versão da janela, ainda sem o gate (8 nós) | `success` em `13,6s` | Telegram `message_id 30` com `10` proposições + Brevo `<202612140233.25493592592@smtp-relay.mailin.fr>`, com as `6` do boletim. Todas as `16` são de `11/12`, a sexta que é o dia útil anterior ao disparo |
 | `ID#77` | Consolidação semanal, ainda com a semana ISO (7 nós) | `success` em `1,8s` | Telegram `message_id 31` + Brevo `<202612140235.43543379409@smtp-relay.mailin.fr>`, com `5` itens de `30/11` a `04/12` |
 | `ID#78` | **Prova do gate de dia útil**, disparada num domingo (3 nós) | `success` em `9,0s` | A ingestão rodou normalmente, o `IF` caiu na saída falsa (`0` itens na verdadeira, `1` na falsa) e **nenhum nó de envio executou**: nada foi para o Telegram nem para o Brevo |
 | `ID#79` | Consolidação semanal **já com a semana de domingo a sábado** (7 nós) | `success` em `2,1s` | Telegram `message_id 32` + Brevo `<202612140248.14172076194@smtp-relay.mailin.fr>`, com os `5` itens de `07/12` a `10/12`, todos dentro da janela `06/12` a `12/12` |

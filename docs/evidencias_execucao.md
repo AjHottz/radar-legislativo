@@ -7,7 +7,7 @@
 
 Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 19:22 BRT, ampliado em 13/12/2026 23:50 BRT
 
-> **Sobre os nomes dos nós.** O nó de consulta do alerta já se chamou `Consultar proposicoes criticas 24h`, depois `Consultar proposicoes criticas (72h)` e hoje se chama `Consultar proposicoes criticas (dia util)`; o da consulta semanal passou de `Consultar Top 5 semanal (7d)` para `Consultar Top 5 semanal (semana anterior)`. Cada execução abaixo preserva o nome que de fato executou naquele momento: o registro não foi reescrito para parecer coerente com o JSON atual. As execuções `ID#68`, `ID#67` e `ID#71` são anteriores à correção das janelas temporais descrita no item 10 do `README.md`; `ID#76` e `ID#77` são posteriores.
+> **Sobre os nomes dos nós.** O nó de consulta do alerta já se chamou `Consultar proposicoes criticas 24h`, depois `Consultar proposicoes criticas (72h)` e hoje se chama `Consultar proposicoes criticas (dia util)`; o da consulta semanal passou de `Consultar Top 5 semanal (7d)` para `Consultar Top 5 semanal (semana anterior)`. Cada execução abaixo preserva o nome que de fato executou naquele momento: o registro não foi reescrito para parecer coerente com o JSON atual. As execuções `ID#68`, `ID#67` e `ID#71` são anteriores à correção das janelas temporais descrita no item 10 do `README.md`. `ID#76` e `ID#77` rodaram com a primeira versão dessa correção, ainda **sem** o gate de dia útil e com a semana no padrão ISO; a `ID#76` é, inclusive, um envio de domingo levando as proposições de sexta, que é exatamente a repetição que o gate passou a impedir. As execuções definitivas são `ID#78` e `ID#79`.
 
 ## Execução `ID#68` · Pipeline diário completo: ETL + IA, alerta no Telegram e boletim por e-mail
 
@@ -71,7 +71,7 @@ Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 19:22 BRT, ampliado em 13/1
 - `proposicoes`: 10 itens selecionados
 - Mensagem entregue no Telegram: `message_id 27`
 
-## Execução `ID#76` · Pipeline diário completo, já com a `janela_dia` corrigida
+## Execução `ID#76` · Pipeline diário, primeira versão da janela (sem o gate de dia útil)
 
 **Status:** `success` · iniciada em 13/12/2026 23:33:00 BRT · duração 13.6s
 
@@ -93,7 +93,7 @@ Workflow: `Pbtgkim2DNO5Hgc0` · gerado em 12/12/2026 19:22 BRT, ampliado em 13/1
 - Boletim montado com 6 proposições, apresentadas em `11/12/2026`
 - E-mail aceito pelo relay Brevo: `<202612140233.25493592592@smtp-relay.mailin.fr>`
 
-## Execução `ID#77` · Consolidação semanal, já com a `janela_semana` corrigida
+## Execução `ID#77` · Consolidação semanal, ainda no padrão de semana ISO
 
 **Status:** `success` · iniciada em 13/12/2026 23:35:00 BRT · duração 1.8s
 
