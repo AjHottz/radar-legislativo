@@ -22,6 +22,8 @@ O **Radar Legislativo** resolve esses 5 pontos com ingestão resiliente em Pytho
 
 ![Arquitetura do Pipeline Radar Legislativo](./docs/arquitetura.png)
 
+> O diagrama é gerado por código, em `scripts/gerar_arquitetura.py` (`pip install pillow && python scripts/gerar_arquitetura.py`). Número publicado dentro de imagem envelhece sem aviso, então a figura é regerada junto com o resto quando o pipeline muda.
+
 ```text
 API Camara v2 (/partidos, /deputados, /proposicoes, /votacoes, /despesas)
    |
@@ -82,7 +84,7 @@ DDL completo e idempotente em [sql/01_schema_star.sql](./sql/01_schema_star.sql)
 >
 > **Guarda contra lote parcial.** `deputados_ativos_do_lote()` devolve `None` e preserva o flag quando o lote vem vazio (a carga rodou sem a entidade deputados, o que acontece de verdade: o QA de `14/12/2026` traz `lidos: 0` em três entidades) ou quando traz menos de `500` registros, que seria paginação incompleta e não renovação de mandato. Sem esse guarda, uma coleta falha marcaria a Câmara inteira como inativa.
 >
-> **Efeito nas métricas de cota.** `fato_despesas` cobre `512` deputados distintos, que se dividem em `511` ativos mais `1` inativo (`Eunício Oliveira`, com `2` lançamentos somando `R$ 1.249,25`). Os `4` sem nenhum lançamento no período se dividem em `2` ativos e `2` inativos. Por isso o boletim fala em `513` deputados ativos no cabeçalho e em `512` deputados cobertos na seção de cota: são recortes diferentes, não divergência.
+> **Efeito nas métricas de cota.** `fato_despesas` cobre `512` deputados distintos, que se dividem em `511` ativos mais `1` inativo (`Eunício Oliveira`, com `2` lançamentos somando `R$ 1.249,25`). Os `4` sem nenhum lançamento no período se dividem em `2` ativos e `2` inativos. Para que o leitor do e-mail não leia `512` como "512 de 513 ativos", o rótulo do cartão de cota é `512 deputados com despesa no período`, e não `512 deputados cobertos`: o denominador de `512` é a dimensão inteira, não a bancada ativa.
 
 ### Detalhamento das Colunas por Tabela
 
