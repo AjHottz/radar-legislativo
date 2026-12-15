@@ -35,3 +35,6 @@ n8n/*.bat
 .DS_Store
 Thumbs.db
 
+
+# Pacote de entrega, regerado a partir de `git archive HEAD`
+bussola_publica_data_challenge1.zip

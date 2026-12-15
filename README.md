@@ -182,7 +182,7 @@ Captura de uma consulta executada no navegador contra o endpoint REST do Supabas
 
 Renderização do HTML exatamente como gerado pelo nó `Gerar HTML relatorio diario` e enviado pelo Brevo: síntese executiva com custo de IA lido do banco, termômetro temático por embeddings, proposições prioritárias com resumo gerado por IA, radar de votações e inteligência de despesas da cota parlamentar.
 
-> Este print é de `12/12/2026` e mostra o layout anterior ao recorte de período das despesas. O cartão de cota passou a trazer três bases (período, mês e acumulado) e o termômetro passou a trazer o período ao lado do acumulado, como descrito em [n8n/README.md](./n8n/README.md).
+> Este print é de `12/12/2026` e mostra o layout anterior ao recorte de período das despesas. A seção de cota passou a trazer o recorte do período e o do mês lado a lado, e o termômetro passou a trazer o período ao lado do acumulado, como descrito em [n8n/README.md](./n8n/README.md).
 
 ![Boletim diário entregue por e-mail](./docs/prints/boletim_email_entregue.png)
 
