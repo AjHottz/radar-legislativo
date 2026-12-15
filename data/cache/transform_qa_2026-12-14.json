@@ -14,10 +14,10 @@
       "validos": 513
     },
     "fato_proposicoes": {
-      "lidos": 310,
+      "lidos": 331,
       "rejeitados": 5,
       "deduplicados": 0,
-      "validos": 305
+      "validos": 326
     },
     "fato_votacoes": {
       "lidos": 0,
