@@ -182,9 +182,17 @@ Captura de uma consulta executada no navegador contra o endpoint REST do Supabas
 
 Renderização do HTML exatamente como gerado pelo nó `Gerar HTML relatorio diario` e enviado pelo Brevo: síntese executiva com custo de IA lido do banco, termômetro temático por embeddings, proposições prioritárias com resumo gerado por IA, radar de votações e inteligência de despesas da cota parlamentar.
 
-> Este print é de `12/12/2026` e mostra o layout anterior ao recorte de período das despesas. A seção de cota passou a trazer o recorte do período e o do mês lado a lado, e o termômetro passou a trazer o período ao lado do acumulado, como descrito em [n8n/README.md](./n8n/README.md).
+Prints extraídos do e-mail recebido em `14/12/2026 22:49` (edição diária) e `22:52` (edição semanal). O cartão de cota traz o acumulado da base e o termômetro traz o recorte do período ao lado do acumulado de cada tema.
 
 ![Boletim diário entregue por e-mail](./docs/prints/boletim_email_entregue.png)
+
+#### Seção 4: o mesmo código, dois recortes
+
+As duas edições rodam o mesmo gerador de HTML e se separam pela janela que cada uma consulta, o que é justamente o que a seção 4 evidencia. Na edição diária o recorte `dia útil 11/12 a 13/12` soma `R$ 0,00`, porque a CEAP é publicada com defasagem e o último lançamento disponível era de `10/12`: em vez de uma caixa vazia, o cartão explica o motivo e o recorte do mês mostra o que já foi publicado. Na edição semanal o mesmo par de cartões traz `semana 06/12 a 12/12` com `R$ 214.045,74`. O recorte do mês (`12/2026`, `R$ 1,59 mi`) e o acumulado da base (`R$ 44,24 mi`) são idênticos nas duas, como esperado, já que `período ≤ mês ≤ acumulado`.
+
+| Edição diária (período sem lançamento) | Edição semanal (período com dados) |
+|---|---|
+| ![Seção 4 do boletim diário](./docs/prints/boletim_email_secao4_diario.png) | ![Seção 4 do boletim semanal](./docs/prints/boletim_email_secao4_semanal.png) |
 
 ### Estrutura das Tabelas no Supabase e Canvas do Workflow (`Pbtgkim2DNO5Hgc0`)
 

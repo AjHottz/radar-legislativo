@@ -38,3 +38,7 @@ Thumbs.db
 
 # Pacote de entrega, regerado a partir de `git archive HEAD`
 bussola_publica_data_challenge1.zip
+
+# Boletins exportados do Outlook: o cabecalho traz os e-mails pessoais do squad
+diario.pdf
+semanal.pdf
